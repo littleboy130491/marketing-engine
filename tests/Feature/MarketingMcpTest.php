@@ -201,7 +201,7 @@ class MarketingMcpTest extends TestCase
     {
         $this->postJson('/mcp/marketing', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])->assertUnauthorized();
         $tools = $this->rpc('tools/list')->assertOk()->json('result.tools');
-        $this->assertCount(14, $tools);
+        $this->assertCount(15, $tools);
         $this->assertNotContains('run_command', array_column($tools, 'name'));
         $this->assertNotContains('create_marketing_draft', array_column($tools, 'name'));
         // An agent-only account can't approve its own proposals.

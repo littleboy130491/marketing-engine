@@ -14,6 +14,13 @@ return [
     |
     */
 
+    // Signing in with Google for Marketing → Performance. A service account key file is the alternative without a sign-in.
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'service_account' => env('GOOGLE_SERVICE_ACCOUNT'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

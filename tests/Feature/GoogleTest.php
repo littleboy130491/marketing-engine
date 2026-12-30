@@ -1,0 +1,195 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\SyncGoogleSource;
+use App\Models\GoogleConnection;
+use App\Models\GoogleSource;
+use App\Models\User;
+use App\Services\Google;
+use App\Services\Performance;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Sunrice\Admin\Ai\AiToken;
+use Tests\TestCase;
+
+class GoogleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->travelTo('2026-12-30 03:00:00');
+        config(['services.google' => ['client_id' => 'id-1', 'client_secret' => 'secret-1', 'service_account' => null]]);
+        $this->admin = User::factory()->create()->assignRole(Role::findOrCreate('Super Admin'));
+        Http::preventStrayRequests();
+    }
+
+    private function fakeGoogle(array $more = []): void
+    {
+        Http::fake($more + [
+            'oauth2.googleapis.com/token' => Http::response(['access_token' => 'access-1', 'refresh_token' => 'refresh-1', 'scope' => implode(' ', Google::SCOPES), 'id_token' => 'x.'.rtrim(strtr(base64_encode('{"email":"owner@example.com"}'), '+/', '-_'), '=').'.x']),
+            'oauth2.googleapis.com/revoke' => Http::response(),
+            'www.googleapis.com/webmasters/v3/sites' => Http::response(['siteEntry' => [['siteUrl' => 'sc-domain:example.com', 'permissionLevel' => 'siteOwner'], ['siteUrl' => 'https://other.example/', 'permissionLevel' => 'siteUnverifiedUser']]]),
+            'analyticsadmin.googleapis.com/v1beta/accountSummaries*' => Http::response(['accountSummaries' => [['displayName' => 'Acme', 'propertySummaries' => [['property' => 'properties/1', 'displayName' => 'Site']]]]]),
+            'analyticsadmin.googleapis.com/v1beta/properties/1' => Http::response(['timeZone' => 'Asia/Jakarta']),
+            // One row a day, two clicks each; Search Console is two days behind.
+            'www.googleapis.com/webmasters/v3/sites/*/searchAnalytics/query' => function ($request) {
+                $rows = [];
+                for ($date = $request['startDate']; $date <= min($request['endDate'], '2026-12-28'); $date = date('Y-m-d', strtotime("$date +1 day"))) {
+                    $rows[] = ['keys' => array_slice([$date, 'hotel website'], 0, count($request['dimensions'])), 'clicks' => 2, 'impressions' => 10, 'position' => 4.5];
+                }
+
+                return Http::response(['rows' => $rows]);
+            },
+            'analyticsdata.googleapis.com/*' => fn ($request) => Http::response(['rows' => [['dimensionValues' => array_slice([['value' => str_replace('-', '', $request['dateRanges'][0]['endDate'])], ['value' => 'google / organic']], 0, count($request['dimensions'])), 'metricValues' => array_map(fn () => ['value' => '3'], $request['metrics'])]]]),
+        ]);
+    }
+
+    private function connect(): void
+    {
+        $url = $this->actingAs($this->admin)->post('/admin/marketing/google/connect', [], ['X-Inertia' => 'true'])->assertStatus(409)->headers->get('X-Inertia-Location');
+        parse_str(parse_url($url, PHP_URL_QUERY), $ask);
+        $this->assertSame(['offline', 'consent', 'S256', url('/admin/marketing/google/callback')], [$ask['access_type'], $ask['prompt'], $ask['code_challenge_method'], $ask['redirect_uri']]);
+        $this->assertStringNotContainsString('secret-1', $url);
+        $this->get('/admin/marketing/google/callback?code=c&state='.$ask['state'])->assertRedirect()->assertSessionHasNoErrors();
+    }
+
+    private function source(array $values = []): GoogleSource
+    {
+        return GoogleSource::create($values + ['service' => 'search_console', 'external_id' => 'sc-domain:example.com', 'name' => 'example.com', 'timezone' => 'America/Los_Angeles', 'active' => true]);
+    }
+
+    public function test_connect_choose_and_sync_a_year_back(): void
+    {
+        $this->fakeGoogle();
+        $this->connect();
+        $this->assertStringNotContainsString('refresh-1', DB::table('google_connections')->value('refresh_token'));
+        $this->get('/admin/marketing/performance?choose=1')->assertOk()->assertDontSee('refresh-1')->assertDontSee('secret-1')
+            ->assertViewHas('page', fn ($p) => $p['props']['connection']['email'] === 'owner@example.com' && array_column($p['props']['options']['search_console'], 'id') === ['sc-domain:example.com']);
+
+        $this->post('/admin/marketing/google/choose', ['search_console' => 'sc-domain:not-mine.com'])->assertSessionHasErrors('search_console');
+        $this->post('/admin/marketing/google/choose', ['search_console' => 'sc-domain:example.com', 'analytics' => 'properties/1'])->assertSessionHasNoErrors();
+
+        $console = GoogleSource::where('service', 'search_console')->sole();
+        $this->assertSame(['2025-10-01', '2026-12-28', null], [$console->data_from, $console->data_to, $console->error]);
+        // Every day once, however the months were cut.
+        $this->assertSame(454, DB::table('google_daily')->where(['source_id' => $console->id, 'report' => 'total'])->count());
+        $this->assertSame(454, DB::table('google_daily')->where(['source_id' => $console->id, 'report' => 'total'])->distinct()->count('date'));
+        $analytics = GoogleSource::where('service', 'analytics')->sole();
+        $this->assertSame(['Asia/Jakarta', '2026-12-29'], [$analytics->timezone, $analytics->data_to]);
+
+        // Again: nothing is counted twice.
+        $this->post('/admin/marketing/google/sync')->assertSessionHasNoErrors();
+        $this->assertSame(454, DB::table('google_daily')->where(['source_id' => $console->id, 'report' => 'total'])->count());
+        $this->assertSame(56, Performance::totals($console, Performance::lastDays($console))['current']['clicks']);
+        $this->get('/admin/marketing/performance')->assertOk();
+    }
+
+    public function test_a_forged_or_refused_sign_in_changes_nothing(): void
+    {
+        $this->fakeGoogle();
+        $this->actingAs($this->admin)->get('/admin/marketing/google/callback?code=c&state=x')->assertSessionHasErrors('google');
+        $this->post('/admin/marketing/google/connect', [], ['X-Inertia' => 'true']);
+        $this->get('/admin/marketing/google/callback?code=c&state=x')->assertSessionHasErrors('google');
+        $this->post('/admin/marketing/google/connect', [], ['X-Inertia' => 'true']);
+        $this->get('/admin/marketing/google/callback?error=access_denied&state='.session('marketing.google')['state'])->assertSessionHasErrors('google');
+        $this->assertDatabaseCount('google_connections', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_only_people_who_may_connect(): void
+    {
+        $manager = User::factory()->create();
+        foreach (['sunrice.access', 'marketing.manage'] as $permission) {
+            $manager->givePermissionTo(Permission::findOrCreate($permission));
+        }
+        Permission::findOrCreate('marketing.connect');
+        GoogleConnection::replace(['type' => 'oauth', 'refresh_token' => 'r']);
+        $this->actingAs($manager)->get('/admin/marketing/performance')->assertOk()->assertViewHas('page', fn ($p) => ! isset($p['props']['options']) && $p['props']['redirectUri'] === null);
+        foreach (['connect', 'service-account', 'choose', 'sync', 'disconnect'] as $path) {
+            $this->post('/admin/marketing/google/'.$path)->assertForbidden();
+        }
+        $this->get('/admin/marketing/google/callback?code=c&state=x')->assertForbidden();
+    }
+
+    public function test_a_withdrawn_connection_is_reported_and_keeps_the_figures(): void
+    {
+        $this->fakeGoogle(['oauth2.googleapis.com/token' => Http::response(['error' => 'invalid_grant'], 400)]);
+        GoogleConnection::replace(['type' => 'oauth', 'refresh_token' => 'old']);
+        $source = $this->source(['data_from' => '2026-12-01', 'data_to' => '2026-12-20']);
+        DB::table('google_daily')->insert(['source_id' => $source->id, 'report' => 'total', 'date' => '2026-12-20', 'clicks' => 5, 'impressions' => 9, 'position' => 1]);
+        SyncGoogleSource::dispatch($source->id);
+        $this->assertStringContainsString('Connect again', $source->fresh()->error);
+        $this->assertStringContainsString('Connect again', GoogleConnection::sole()->error);
+        $this->assertDatabaseCount('google_daily', 1);
+        $this->actingAs($this->admin)->get('/admin/marketing/performance')->assertOk();
+    }
+
+    public function test_days_missed_by_failed_syncs_are_read_later(): void
+    {
+        Queue::fake();
+        $this->fakeGoogle();
+        GoogleConnection::replace(['type' => 'oauth', 'refresh_token' => 'r']);
+        $source = $this->source(['data_from' => '2025-10-01', 'data_to' => '2026-10-15']);
+        (new SyncGoogleSource($source->id))->handle(app(Google::class));
+        $this->assertSame(75, DB::table('google_daily')->where('report', 'total')->count()); // 15 October to 28 December
+        $this->assertSame('2026-12-28', $source->fresh()->data_to);
+    }
+
+    public function test_disconnect_keeps_or_deletes(): void
+    {
+        $this->fakeGoogle();
+        foreach ([false, true] as $erase) {
+            GoogleConnection::replace(['type' => 'oauth', 'refresh_token' => 'r']);
+            $source = GoogleSource::first() ?? $this->source();
+            DB::table('google_daily')->insert(['source_id' => $source->id, 'report' => 'total', 'date' => '2026-12-20', 'clicks' => 5]);
+            $this->actingAs($this->admin)->post('/admin/marketing/google/disconnect', ['erase' => $erase])->assertSessionHasNoErrors();
+            $this->assertDatabaseCount('google_connections', 0);
+            $this->assertSame($erase ? 0 : 1, DB::table('google_daily')->count());
+        }
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/revoke') && $request['token'] === 'r');
+    }
+
+    public function test_agents_compare_periods_and_see_gaps(): void
+    {
+        $source = $this->source(['data_from' => '2026-10-01', 'data_to' => '2026-12-28']);
+        foreach (['2026-10-10' => 4, '2026-11-10' => 10, '2026-12-10' => 6] as $date => $clicks) {
+            foreach (['total' => '', 'query' => '100% hotel'] as $report => $label) {
+                DB::table('google_daily')->insert(['source_id' => $source->id, 'report' => $report, 'date' => $date, 'label' => $label, 'clicks' => $clicks, 'impressions' => $clicks * 10, 'position' => 3]);
+            }
+        }
+        $agent = User::factory()->create();
+        foreach (['sunrice.access', 'sunrice.ai.connect', 'marketing.agent'] as $permission) {
+            $agent->givePermissionTo(Permission::findOrCreate($permission));
+        }
+        [, $token] = AiToken::issue($agent->id, 'Test agent');
+        $call = function (array $arguments, string $tool = 'marketing_performance') use ($token) {
+            $result = $this->postJson('/mcp/marketing', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => $tool, 'arguments' => $arguments]], ['Authorization' => 'Bearer '.$token])->assertOk()->json('result');
+
+            return $result['isError'] ? $result['content'][0]['text'] : json_decode($result['content'][0]['text'], true);
+        };
+        // A whole month is compared with the whole month before.
+        $november = $call(['source' => 'search_console', 'from' => '2026-11-01', 'to' => '2026-11-30']);
+        $this->assertSame(['2026-10-01', '2026-10-31'], array_values($november['compared_with']));
+        $this->assertEquals([10, 4, 6, 150], [$november['current']['clicks'], $november['previous']['clicks'], $november['change'], $november['change_percent']]);
+        $december = $call(['source' => 'search_console', 'report' => 'query', 'from' => '2026-12-01', 'to' => '2026-12-28', 'contains' => '100%', 'order' => 'falling']);
+        $this->assertSame(-4, $december['rows'][0]['change']);
+        // What isn't there is said, not shown as zero.
+        $gap = $call(['source' => 'search_console', 'from' => '2026-09-01', 'to' => '2026-10-31']);
+        $this->assertStringContainsString('not fully covered', implode(' ', $gap['notes']));
+        $this->assertArrayNotHasKey('previous', $gap);
+        $this->assertSame(['2026-10', '2026-11', '2026-12'], array_column($call(['source' => 'search_console', 'from' => '2026-10-01', 'to' => '2026-12-28', 'trend' => 'month'])['trend'], 'start'));
+        $this->assertStringContainsString('not available', $call(['source' => 'search_console', 'report' => 'landing']));
+        $this->assertStringContainsString('no data yet', $call(['source' => 'analytics']));
+        $this->assertSame('example.com', $call([], 'marketing_context')['performance']['sources'][0]['name']);
+        Http::assertNothingSent();
+    }
+}

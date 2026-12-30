@@ -25,6 +25,7 @@ class AdminPanelProvider extends PanelProvider
             ->permissions(
                 Permission::make('marketing.manage', 'Manage leads and drafts', 'Marketing'),
                 Permission::make('marketing.send', 'Launch email campaigns', 'Marketing'),
+                Permission::make('marketing.connect', 'Connect Google data', 'Marketing'),
                 Permission::make('marketing.agent', 'Research and propose marketing changes', 'Marketing'),
             )
             ->routes(fn () => Route::prefix('marketing')->middleware('can:marketing.manage')->group(base_path('routes/marketing.php')))
@@ -33,7 +34,7 @@ class AdminPanelProvider extends PanelProvider
                 ->style(asset('marketing.css?v='.filemtime(public_path('marketing.css'))))
                 ->pages('Marketing/'));
 
-        $pages = ['Overview' => 'chart-column', 'Reviews' => 'inbox', 'Business' => 'briefcase', 'Discover' => 'globe', 'Insights' => 'lightbulb', 'Content Ideas' => 'file-text', 'Prospects' => 'users', 'Competitors' => 'blocks', 'Campaigns' => 'megaphone'];
+        $pages = ['Overview' => 'chart-column', 'Reviews' => 'inbox', 'Business' => 'briefcase', 'Discover' => 'globe', 'Insights' => 'lightbulb', 'Content Ideas' => 'file-text', 'Prospects' => 'users', 'Competitors' => 'blocks', 'Campaigns' => 'megaphone', 'Performance' => 'search'];
         $sort = 0;
         foreach ($pages as $page => $icon) {
             $slug = strtolower(str_replace(' ', '-', $page));

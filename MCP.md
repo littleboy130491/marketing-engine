@@ -56,6 +56,7 @@ Clients without prompt support can ask the agent to follow these steps directly.
 | marketing_context | Approved business profile, providers, variables, accounts, insights in use, content ideas and drafts |
 | marketing_records | List or read business, prospects, competitors, campaigns, insights and content_ideas with update versions |
 | research_companies | Public search or page extraction through Firecrawl or Tavily, up to ten calls per minute per user |
+| marketing_performance | Search Console and Analytics figures by period, with comparisons and trends |
 | marketing_analysis | Pipeline, missing qualification evidence, due actions, economics and campaign performance |
 | propose_business | Positioning, ideal customer, exclusions, buying criteria and acquisition plan |
 | propose_prospect | Contact details, evidence, qualification, strategy and dated next action |

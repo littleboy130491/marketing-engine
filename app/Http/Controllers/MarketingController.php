@@ -94,6 +94,9 @@ class MarketingController extends Controller
                 'variables' => Campaign::VARIABLES, 'live' => Campaign::enabled(), 'canSend' => $request->user()->can('marketing.send'),
                 'stats' => Delivery::selectRaw('campaign_id,status,count(*) as total')->groupBy('campaign_id', 'status')->get()->groupBy('campaign_id')];
         }
+        if ($page === 'performance') {
+            $props += GoogleController::props($request);
+        }
         if ($page === 'discover') {
             $props += ['providers' => CompanyDiscovery::PROVIDERS, 'available' => array_keys(app(CompanyDiscovery::class)->available()), 'results' => session('results'), 'research' => session('research'),
                 'requiredFields' => Editorial::REQUIRED, 'statuses' => Editorial::STATUSES, 'insightOptions' => Editorial::insightOptions()];
