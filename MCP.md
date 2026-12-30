@@ -30,6 +30,10 @@ Use the reachable HTTPS address of your installation followed by `/mcp/marketing
 
 HTTP uses Sunrice bearer authentication. Sunrice requires sunrice.access and sunrice.ai.connect for bearer tokens. The dedicated marketing.agent account is blocked from the panel and cannot edit consent, approve proposals or launch campaigns. The general Sunrice /mcp server also accepts Sunrice tokens with their role permissions and exposes other tools. Use /mcp/marketing for the dedicated marketing tools. Avoid using an administrator token.
 
+## Approving in the chat
+
+People who sign in with OAuth can approve without opening the panel. The agent shows the proposal, the person answers, and the agent records it with `decide_marketing_reviews`. The review keeps the person's words and the name of the connection. The tool is marked destructive so that clients ask for confirmation. The server can't tell whether a person really agreed, so keep that confirmation on: don't choose "Always allow" for this tool. Launching a campaign is still confirmed in the panel.
+
 ## Agent quick start
 
 Call `marketing_docs` with `{}` for this guide, or use `resources/read` with URI `marketing://docs/guide`. For the current description, required arguments, choices and schema of any tool, call `marketing_docs` with its exact name, for example `{"tool":"propose_insight"}`. Only registered marketing tools are accepted. Use `tools/list` and `prompts/list` for discovery.
@@ -58,6 +62,7 @@ Clients without prompt support can ask the agent to follow these steps directly.
 | preview_marketing_message | Render draft or unsaved copy for a prospect without sending |
 | request_campaign_launch | Ask a person to send a saved email campaign to chosen prospects. Sends nothing |
 | marketing_reviews | Review status, feedback and human adjustments |
+| decide_marketing_reviews | Approve or return proposals after the user says so in the chat. Needs marketing.manage, so agent-only accounts don't get it |
 
 Each proposal requires changes and reason. Cite the evidence and explain uncertainty. Supply record_id and version from marketing_records when updating. Omit untouched fields. An identical retry returns the pending review. A different proposal for the same target must wait for review. If a record changed after submission, return the proposal and have the agent re-read the record.
 

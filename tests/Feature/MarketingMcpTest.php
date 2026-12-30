@@ -139,6 +139,9 @@ class MarketingMcpTest extends TestCase
         $this->assertCount(14, $tools);
         $this->assertNotContains('run_command', array_column($tools, 'name'));
         $this->assertNotContains('create_marketing_draft', array_column($tools, 'name'));
+        // An agent-only account can't approve its own proposals.
+        $this->assertNotContains('decide_marketing_reviews', array_column($tools, 'name'));
+        $this->assertStringNotContainsString('approved', (string) json_encode($this->rpc('tools/call', ['name' => 'decide_marketing_reviews', 'arguments' => ['decision' => 'approved', 'user_said' => 'x', 'reviews' => [['review_id' => 1, 'subject' => 'x']]]])->json('result')));
         $this->assertFalse($this->agent->can('marketing.send'));
         $this->actingAs($this->agent)->get('/admin/marketing/reviews')->assertForbidden();
         $this->actingAs($this->agent)->get('/admin')->assertForbidden();

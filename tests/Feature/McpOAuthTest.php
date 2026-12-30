@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\MarketingReview;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Permission;
@@ -64,6 +65,34 @@ class McpOAuthTest extends TestCase
         $this->rpc('/mcp/marketing', $token, 'tools/call', ['name' => 'propose_campaign', 'arguments' => ['reason' => 'Test', 'changes' => ['title' => 'T', 'channel' => 'Ad', 'subject' => 'S', 'body' => 'B']]])->assertOk()->assertJsonPath('result.isError', false);
         $this->assertDatabaseHas('marketing_reviews', ['status' => 'pending']);
         $this->assertDatabaseCount('campaigns', 0);
+    }
+
+    public function test_the_user_approves_in_the_chat(): void
+    {
+        $admin = $this->admin();
+        $token = $this->connect($admin);
+        $call = fn (string $name, array $arguments) => $this->rpc('/mcp/marketing', $token, 'tools/call', ['name' => $name, 'arguments' => $arguments])->assertOk()->json('result');
+        foreach (['One', 'Two', 'Three'] as $title) {
+            $this->assertFalse($call('propose_campaign', ['reason' => 'Test', 'changes' => ['title' => $title, 'channel' => 'Ad', 'subject' => 'S', 'body' => 'B']])['isError']);
+        }
+        [$one, $two, $three] = MarketingReview::orderBy('id')->pluck('id')->all();
+
+        $tool = collect($this->rpc('/mcp/marketing', $token, 'tools/list')->json('result.tools'))->firstWhere('name', 'decide_marketing_reviews');
+        $this->assertTrue($tool['annotations']['destructiveHint']);
+
+        // The second has another subject than the user was shown: only that one is refused.
+        $result = json_decode($call('decide_marketing_reviews', ['decision' => 'approved', 'user_said' => 'ok, setuju', 'reviews' => [['review_id' => $one, 'subject' => 'One'], ['review_id' => $two, 'subject' => 'Other']]])['content'][0]['text'], true);
+        $this->assertSame(['approved', 'not saved'], array_column($result['results'], 'status'));
+        $this->assertDatabaseHas('campaigns', ['title' => 'One', 'launched_at' => null]);
+        $this->assertDatabaseCount('campaigns', 1);
+        $review = MarketingReview::find($one);
+        $this->assertSame($admin->id, (int) $review->reviewer_id);
+        $this->assertStringContainsString('ChatGPT (OAuth, mcp/marketing). User: "ok, setuju"', $review->feedback);
+
+        $this->assertTrue($call('decide_marketing_reviews', ['decision' => 'returned', 'user_said' => 'jangan', 'reviews' => [['review_id' => $three, 'subject' => 'Three']]])['isError']);
+        $this->assertFalse($call('decide_marketing_reviews', ['decision' => 'returned', 'user_said' => 'jangan', 'feedback' => 'Shorter', 'reviews' => [['review_id' => $three, 'subject' => 'Three']]])['isError']);
+        $this->assertSame('returned', MarketingReview::find($three)->status);
+        $this->assertStringContainsString('Already reviewed', $call('decide_marketing_reviews', ['decision' => 'approved', 'user_said' => 'x', 'reviews' => [['review_id' => $three, 'subject' => 'Three']]])['content'][0]['text']);
     }
 
     public function test_people_without_marketing_access_cannot_connect(): void

@@ -9,7 +9,9 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
+#[IsReadOnly]
 #[Description('Render personalized copy for a prospect using a saved campaign ID or unsaved subject and body. No messages are sent. Returns missing variables as validation errors.')]
 class PreviewMarketingMessage extends MarketingTool
 {

@@ -10,7 +10,9 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
+#[IsReadOnly]
 #[Description('Analyze pipeline stages, qualification gaps, overdue follow-ups, email eligibility, acquisition targets and campaign outcomes. Optional segment filters prospects and campaigns. Monthly targets are business-wide. SMTP acceptance does not establish delivery or conversion.')]
 class MarketingAnalysis extends MarketingTool
 {
