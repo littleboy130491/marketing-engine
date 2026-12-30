@@ -16,6 +16,10 @@ const day = (date) =>
     });
 const span = (period) => day(period.from) + " – " + day(period.to);
 const FIGURES = {
+    cost: "Cost",
+    conversions: "Conversions",
+    cost_per_click: "Cost per click",
+    cost_per_conversion: "Cost per conversion",
     clicks: "Clicks",
     impressions: "Impressions",
     ctr_percent: "Click rate",
@@ -24,19 +28,35 @@ const FIGURES = {
     engaged_percent: "Engaged sessions",
     key_events: "Key events",
 };
-const show = (key, value) =>
-    value === null || value === undefined
-        ? "–"
-        : number(value) + (key.endsWith("_percent") ? "%" : "");
+const show = (key, value, currency) => {
+    if (value === null || value === undefined) return "–";
+    if (key.startsWith("cost") && currency)
+        return Number(value).toLocaleString(undefined, {
+            style: "currency",
+            currency,
+            currencyDisplay: "narrowSymbol",
+            maximumFractionDigits: value < 100 ? 2 : 0,
+            minimumFractionDigits: 0,
+        });
+    return number(value) + (key.endsWith("_percent") ? "%" : "");
+};
 
-function Change({ now, before, lowerIsBetter = false }) {
+// Spending more is neither good nor bad by itself.
+const LOWER_IS_BETTER = [
+    "average_position",
+    "cost_per_click",
+    "cost_per_conversion",
+];
+function Change({ name, now, before }) {
     if (!before || now === null || now === undefined) return null;
     const percent = Math.round(((now - before) * 100) / before);
-    const good = lowerIsBetter ? percent < 0 : percent > 0;
+    const good = LOWER_IS_BETTER.includes(name) ? percent < 0 : percent > 0;
     return (
         <small
             className={
-                percent === 0 ? "" : good ? "me-change-up" : "me-change-down"
+                percent === 0 || name === "cost"
+                    ? ""
+                    : good ? "me-change-up" : "me-change-down"
             }
         >
             {percent > 0 ? "+" : ""}
@@ -49,8 +69,8 @@ function Source({ source, title }) {
     const { totals, lists = [] } = source;
     const [tab, setTab] = useState(0);
     const list = lists[tab];
-    const main = source.service === "search_console" ? "clicks" : "sessions";
-    const key = list?.title === "Key event" ? "key_events" : main;
+    const key = list?.metric;
+    const money = source.currency;
     return (
         <section className="me-source">
             <div className="me-heading">
@@ -71,13 +91,11 @@ function Source({ source, title }) {
                             <div key={name}>
                                 <dt>{FIGURES[name]}</dt>
                                 <dd>
-                                    {show(name, value)}{" "}
+                                    {show(name, value, money)}{" "}
                                     <Change
+                                        name={name}
                                         now={value}
                                         before={totals.previous?.[name]}
-                                        lowerIsBetter={
-                                            name === "average_position"
-                                        }
                                     />
                                 </dd>
                             </div>
@@ -101,15 +119,32 @@ function Source({ source, title }) {
                             </button>
                         ))}
                     </div>
+                    {source.service === "google_ads" && (
+                        <small>
+                            Conversions still come in for clicks of the last
+                            weeks.
+                        </small>
+                    )}
                     {list.rows.length ? (
                         <ol className="me-ranking">
                             {list.rows.map((row) => (
                                 <li key={row.label}>
                                     <span title={row.label}>
                                         {row.label || "(not set)"}
+                                        {key === "cost" && (
+                                            <small>
+                                                {number(row.current.clicks)}{" "}
+                                                clicks ·{" "}
+                                                {number(
+                                                    row.current.conversions,
+                                                )}{" "}
+                                                conversions
+                                            </small>
+                                        )}
                                     </span>
-                                    <b>{number(row.current[key])}</b>
+                                    <b>{show(key, row.current[key], money)}</b>
                                     <Change
+                                        name={key}
                                         now={row.current[key]}
                                         before={row.previous?.[key]}
                                     />
@@ -130,14 +165,18 @@ function Choose({ options, sources, services, cancel }) {
         sources.find((s) => s.service === service)?.external_id;
     const only = (service) =>
         options[service].length === 1 ? options[service][0].id : "";
-    const form = useForm({
-        search_console: current("search_console") ?? only("search_console"),
-        analytics: current("analytics") ?? only("analytics"),
-    });
+    const form = useForm(
+        Object.fromEntries(
+            Object.keys(services).map((service) => [
+                service,
+                current(service) ?? only(service),
+            ]),
+        ),
+    );
     return (
         <section>
             <h2>Choose what to follow</h2>
-            <p>One property of each. The last 14 months are read once, then every morning.</p>
+            <p>One of each. The last 14 months are read once, then every morning.</p>
             {options.errors.map((error) => (
                 <div role="alert" key={error}>
                     {error}
@@ -323,11 +362,12 @@ export function Performance(props) {
             )}
             {!connection && (
                 <section>
-                    <h2>Connect Search Console and Analytics</h2>
+                    <h2>Connect Search Console, Analytics and Google Ads</h2>
                     <p>
-                        See which searches and sources bring visitors, and let
-                        agents compare periods with real figures. Access is
-                        read-only.
+                        See which searches, sources and ads bring visitors, and
+                        let agents compare periods with real figures. This app
+                        only reads. Google asks for more on Google Ads because
+                        it has no read-only permission for it.
                     </p>
                     {canConnect ? (
                         <Connect {...props} />
@@ -366,7 +406,7 @@ export function Performance(props) {
                                 variant="outline"
                                 onClick={() => open("?choose=1")}
                             >
-                                Change properties
+                                Change what is followed
                             </Button>
                         )}
                         <Disconnect />

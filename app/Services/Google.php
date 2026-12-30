@@ -16,6 +16,8 @@ class Google
     public const SCOPES = [
         'search_console' => 'https://www.googleapis.com/auth/webmasters.readonly',
         'analytics' => 'https://www.googleapis.com/auth/analytics.readonly',
+        // Google has no read-only version of this one. Nothing here may call anything but listAccessibleCustomers and search.
+        'google_ads' => 'https://www.googleapis.com/auth/adwords',
     ];
 
     private const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -67,7 +69,7 @@ class Google
             'client_id' => config('services.google.client_id'), 'client_secret' => config('services.google.client_secret'),
         ]);
         if (! array_intersect(self::SCOPES, explode(' ', $answer['scope'] ?? ''))) {
-            throw new GoogleException('Google did not give access to Search Console or Analytics. Connect again and tick both boxes.');
+            throw new GoogleException('Google did not give access to any of the figures. Connect again and tick the boxes.');
         }
         if (empty($answer['refresh_token'])) {
             throw new GoogleException('Google did not allow access in the background. Connect again.');
@@ -149,11 +151,11 @@ class Google
 
     // --- Reading
 
-    /** @return array{search_console: list<array{id: string, name: string}>, analytics: list<array{id: string, name: string}>, errors: list<string>} */
+    /** @return array<string, list<array<string, mixed>>> id and name per service, and errors */
     public function options(): array
     {
-        $found = ['search_console' => [], 'analytics' => [], 'errors' => []];
-        // Someone may have access to only one of the two.
+        $found = ['search_console' => [], 'analytics' => [], 'google_ads' => [], 'errors' => []];
+        // Someone may have access to only one of them.
         try {
             foreach ($this->get('https://www.googleapis.com/webmasters/v3/sites')['siteEntry'] ?? [] as $site) {
                 if ($site['permissionLevel'] !== 'siteUnverifiedUser') {
@@ -176,7 +178,12 @@ class Google
         } catch (GoogleException $e) {
             $found['errors'][] = 'Analytics: '.$e->getMessage();
         }
-        foreach (['search_console', 'analytics'] as $service) {
+        try {
+            $found['google_ads'] = $this->adsAccounts();
+        } catch (GoogleException $e) {
+            $found['errors'][] = 'Google Ads: '.$e->getMessage();
+        }
+        foreach (['search_console', 'analytics', 'google_ads'] as $service) {
             usort($found[$service], fn ($a, $b) => strcasecmp($a['name'], $b['name']));
         }
 
@@ -192,7 +199,11 @@ class Google
     /** @return array<string, list<array<string, mixed>>> rows per report */
     public function daily(GoogleSource $source, string $from, string $to): array
     {
-        return $source->service === 'search_console' ? $this->searchConsole($source->external_id, $from, $to) : $this->analytics($source->external_id, $from, $to);
+        return match ($source->service) {
+            'search_console' => $this->searchConsole($source->external_id, $from, $to),
+            'analytics' => $this->analytics($source->external_id, $from, $to),
+            'google_ads' => $this->ads($source->external_id, $source->manager_id, $from, $to),
+        };
     }
 
     private function searchConsole(string $site, string $from, string $to): array
@@ -247,6 +258,81 @@ class Google
         return $reports;
     }
 
+    /** Advertising accounts in use, directly or through a manager account. */
+    private function adsAccounts(): array
+    {
+        $accounts = [];
+        $refusal = null;
+        $roots = array_slice($this->get($this->adsUrl('customers:listAccessibleCustomers'))['resourceNames'] ?? [], 0, 20);
+        foreach ($roots as $root) {
+            $root = Str::after($root, 'customers/');
+            try {
+                $rows = $this->adsSearch($root, $root, 'SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.time_zone FROM customer_client WHERE customer_client.manager = FALSE AND customer_client.status = ENABLED');
+            } catch (GoogleException $e) {
+                $refusal = $e; // a closed account refuses, the others may still answer
+
+                continue;
+            }
+            foreach ($rows as ['customerClient' => $client]) {
+                $id = (string) $client['id'];
+                $accounts[$id] ??= ['id' => $id, 'name' => ($client['descriptiveName'] ?? 'Google Ads').' ('.preg_replace('/^(\d{3})(\d{3})(\d+)$/', '$1-$2-$3', $id).')',
+                    'manager_id' => $root, 'currency' => $client['currencyCode'] ?? null, 'timezone' => $client['timeZone'] ?? 'UTC'];
+            }
+        }
+        if (! $accounts && $refusal) {
+            throw $refusal;
+        }
+
+        return array_values($accounts);
+    }
+
+    private function ads(string $customer, ?string $manager, string $from, string $to): array
+    {
+        $figures = 'metrics.cost_micros, metrics.clicks, metrics.impressions, metrics.conversions';
+        $reports = [];
+        foreach ([
+            'total' => ['customer', $figures, fn ($row) => ''],
+            'campaign' => ['campaign', "campaign.name, $figures", fn ($row) => $row['campaign']['name']],
+            'search_term' => ['search_term_view', "search_term_view.search_term, $figures", fn ($row) => $row['searchTermView']['searchTerm']],
+            'keyword' => ['keyword_view', "ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type, $figures", fn ($row) => $row['adGroupCriterion']['keyword']['text'].' ('.strtolower($row['adGroupCriterion']['keyword']['matchType']).')'],
+            'conversion' => ['customer', 'segments.conversion_action_name, metrics.conversions', fn ($row) => $row['segments']['conversionActionName']],
+        ] as $report => [$resource, $fields, $label]) {
+            $days = [];
+            foreach ($this->adsSearch($customer, $manager, "SELECT segments.date, $fields FROM $resource WHERE segments.date BETWEEN '$from' AND '$to'") as $row) {
+                // The same term or keyword comes once per ad group.
+                $key = $row['segments']['date']."\n".$label($row);
+                $days[$key] ??= ['date' => $row['segments']['date'], 'label' => $label($row)] + ($report === 'conversion' ? ['conversions' => 0] : ['cost' => 0, 'clicks' => 0, 'impressions' => 0, 'conversions' => 0]);
+                $days[$key]['conversions'] += (float) ($row['metrics']['conversions'] ?? 0);
+                if ($report !== 'conversion') {
+                    $days[$key]['cost'] += ($row['metrics']['costMicros'] ?? 0) / 1_000_000;
+                    $days[$key]['clicks'] += (int) ($row['metrics']['clicks'] ?? 0);
+                    $days[$key]['impressions'] += (int) ($row['metrics']['impressions'] ?? 0);
+                }
+            }
+            $rows = array_values(array_filter($days, fn ($row) => ($row['impressions'] ?? 0) || ($row['cost'] ?? 0) || $row['conversions']));
+            $reports[$report] = $this->best($rows, $report === 'conversion' ? ['conversions'] : ['cost', 'conversions', 'impressions']);
+        }
+
+        return $reports;
+    }
+
+    private function adsUrl(string $path): string
+    {
+        return 'https://googleads.googleapis.com/'.config('services.google.ads_version').'/'.$path;
+    }
+
+    private function adsSearch(string $customer, ?string $manager, string $query): array
+    {
+        $rows = [];
+        $page = null;
+        do {
+            $answer = $this->post($this->adsUrl("customers/$customer/googleAds:search"), array_filter(['query' => $query, 'pageToken' => $page]), array_filter(['login-customer-id' => $manager]));
+            array_push($rows, ...$answer['results'] ?? []);
+        } while ($page = $answer['nextPageToken'] ?? null);
+
+        return $rows;
+    }
+
     private function best(array $rows, array $by): array
     {
         return collect($rows)->groupBy('date')->flatMap(fn ($day) => $day->sortBy(array_map(fn ($key) => [$key, 'desc'], $by))->take(self::ROWS_PER_DAY))->values()->all();
@@ -257,9 +343,9 @@ class Google
         return $this->answer($this->send(fn () => Http::withToken($this->token())->timeout(60)->get($url, $query)));
     }
 
-    private function post(string $url, array $body): array
+    private function post(string $url, array $body, array $headers = []): array
     {
-        return $this->answer($this->send(fn () => Http::withToken($this->token())->timeout(120)->post($url, $body)));
+        return $this->answer($this->send(fn () => Http::withToken($this->token())->withHeaders($headers)->timeout(120)->post($url, $body)));
     }
 
     /** Tries again when Google is busy, not when it says no. */
@@ -284,9 +370,11 @@ class Google
             return $response->json() ?? [];
         }
         $reason = collect($response->json('error.details'))->pluck('reason')->filter()->first();
+        $adsError = collect($response->json('error.details'))->pluck('errors')->flatten(1)->filter()->flatMap(fn ($e) => array_values($e['errorCode'] ?? []))->first();
         throw new GoogleException(match (true) {
             $reason === 'SERVICE_DISABLED' => 'This API is not enabled in the Google Cloud project. Enable it, wait a few minutes and sync again.',
-            $reason === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' => 'Access to this was not granted. Connect again and tick both boxes.',
+            $reason === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' => 'Access to this was not granted. Connect again and tick all boxes.',
+            $adsError === 'UNSUPPORTED_VERSION' => 'This version of the Google Ads API is retired. Set a newer GOOGLE_ADS_API_VERSION on the server.',
             $response->status() === 401 => 'Google no longer accepts this connection. Connect again.',
             in_array($response->status(), [403, 404], true) => 'The connected account has no access to this.',
             $response->status() === 429 => 'The daily or hourly limit of Google is used up. It is tried again at the next sync.',

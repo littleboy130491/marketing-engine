@@ -19,6 +19,8 @@ return [
         'client_id' => env('GOOGLE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
         'service_account' => env('GOOGLE_SERVICE_ACCOUNT'),
+        // Google retires each version after about a year. The Performance page says so when that happens.
+        'ads_version' => env('GOOGLE_ADS_API_VERSION', 'v26'),
     ],
 
     'postmark' => [

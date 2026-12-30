@@ -9,7 +9,7 @@ return [
             'read_only' => false, // marketing.assist doesn't end in .view, so a read-only token would be refused
             'can' => [
                 'Read the business profile, prospects, competitors, campaigns and content',
-                'Read the Search Console and Analytics figures under Performance',
+                'Read the Search Console, Analytics and Google Ads figures under Performance',
                 'Research companies on the web, which uses your Tavily or Firecrawl credits',
                 'Propose changes and drafts, which you approve in the chat or under Agent reviews',
                 'Ask to send a campaign, which goes out only after you confirm it under Campaigns',

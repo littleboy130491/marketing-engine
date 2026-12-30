@@ -22,7 +22,8 @@ class SyncGoogleSource implements ShouldBeUniqueUntilProcessing, ShouldQueue
     /** Enough to compare with the same month last year. */
     public const HISTORY_MONTHS = 14;
 
-    private const RECENT_DAYS = 10;
+    /** Google Ads adds a conversion to the day of the click, often weeks later. */
+    private const RECENT_DAYS = ['search_console' => 10, 'analytics' => 10, 'google_ads' => 35];
 
     private const STEP_DAYS = 28;
 
@@ -70,7 +71,7 @@ class SyncGoogleSource implements ShouldBeUniqueUntilProcessing, ShouldQueue
     private function recent(Google $google, GoogleSource $source): void
     {
         $to = Carbon::now($source->timezone)->subDay()->toDateString();
-        $from = Carbon::parse($to)->subDays($source->data_to ? self::RECENT_DAYS - 1 : self::STEP_DAYS - 1)->toDateString();
+        $from = Carbon::parse($to)->subDays($source->data_to ? self::RECENT_DAYS[$source->service] - 1 : self::STEP_DAYS - 1)->toDateString();
         if ($source->data_to) {
             $from = min($from, $source->data_to);
         }
@@ -78,7 +79,7 @@ class SyncGoogleSource implements ShouldBeUniqueUntilProcessing, ShouldQueue
             $end = Carbon::parse($start)->addDays(self::STEP_DAYS - 1)->min(Carbon::parse($to));
             $rows = $this->store($google, $source, $start, $end->toDateString());
             // Search Console publishes final figures two or three days late, so its last day is the last one it returned.
-            $last = $source->service === 'analytics' ? $end->toDateString() : (collect($rows['total'])->max('date') ?? $source->data_to);
+            $last = $source->service !== 'search_console' ? $end->toDateString() : (collect($rows['total'])->max('date') ?? $source->data_to);
             $source->update(['data_from' => min($source->data_from ?? $start, $start), 'data_to' => max($source->data_to, $last)]);
         }
         $source->update(['synced_at' => now(), 'error' => null]);

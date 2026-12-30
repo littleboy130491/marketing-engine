@@ -1217,7 +1217,7 @@
 /* Performance */
 .me-figures {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     gap: 16px;
     margin: 4px 0 14px;
 }
@@ -1227,7 +1227,8 @@
 }
 .me-figures dd {
     margin: 4px 0 0;
-    font-size: 24px;
+    font-size: 21px;
+    white-space: nowrap;
     font-weight: 600;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
@@ -1283,4 +1284,23 @@
     display: flex;
     gap: 10px;
     align-items: center;
+}
+.me .me-ranking span small {
+    display: block;
+    text-align: left;
+    white-space: normal;
+}
+.me-figures small {
+    display: block;
+    min-height: 20px;
+    letter-spacing: 0;
+}
+@container (max-width: 490px) {
+    .me-figures {
+        grid-template-columns: 1fr 1fr;
+    }
+    .me-ranking li {
+        grid-template-columns: minmax(0, 1fr) auto 44px;
+        gap: 8px;
+    }
 }

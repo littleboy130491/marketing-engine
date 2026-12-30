@@ -582,6 +582,10 @@ var day2 = (date) => (/* @__PURE__ */ new Date(date + "T00:00")).toLocaleDateStr
 });
 var span = (period) => day2(period.from) + " \u2013 " + day2(period.to);
 var FIGURES = {
+  cost: "Cost",
+  conversions: "Conversions",
+  cost_per_click: "Cost per click",
+  cost_per_conversion: "Cost per conversion",
   clicks: "Clicks",
   impressions: "Impressions",
   ctr_percent: "Click rate",
@@ -590,15 +594,31 @@ var FIGURES = {
   engaged_percent: "Engaged sessions",
   key_events: "Key events"
 };
-var show = (key, value) => value === null || value === void 0 ? "\u2013" : number(value) + (key.endsWith("_percent") ? "%" : "");
-function Change({ now, before, lowerIsBetter = false }) {
+var show = (key, value, currency) => {
+  if (value === null || value === void 0) return "\u2013";
+  if (key.startsWith("cost") && currency)
+    return Number(value).toLocaleString(void 0, {
+      style: "currency",
+      currency,
+      currencyDisplay: "narrowSymbol",
+      maximumFractionDigits: value < 100 ? 2 : 0,
+      minimumFractionDigits: 0
+    });
+  return number(value) + (key.endsWith("_percent") ? "%" : "");
+};
+var LOWER_IS_BETTER = [
+  "average_position",
+  "cost_per_click",
+  "cost_per_conversion"
+];
+function Change({ name, now, before }) {
   if (!before || now === null || now === void 0) return null;
   const percent = Math.round((now - before) * 100 / before);
-  const good = lowerIsBetter ? percent < 0 : percent > 0;
+  const good = LOWER_IS_BETTER.includes(name) ? percent < 0 : percent > 0;
   return /* @__PURE__ */ React4.createElement(
     "small",
     {
-      className: percent === 0 ? "" : good ? "me-change-up" : "me-change-down"
+      className: percent === 0 || name === "cost" ? "" : good ? "me-change-up" : "me-change-down"
     },
     percent > 0 ? "+" : "",
     percent,
@@ -609,14 +629,14 @@ function Source({ source, title }) {
   const { totals, lists = [] } = source;
   const [tab, setTab] = useState(0);
   const list = lists[tab];
-  const main = source.service === "search_console" ? "clicks" : "sessions";
-  const key = list?.title === "Key event" ? "key_events" : main;
-  return /* @__PURE__ */ React4.createElement("section", { className: "me-source" }, /* @__PURE__ */ React4.createElement("div", { className: "me-heading" }, /* @__PURE__ */ React4.createElement("div", null, /* @__PURE__ */ React4.createElement("h2", null, title), /* @__PURE__ */ React4.createElement("small", null, source.name)), source.data_to && /* @__PURE__ */ React4.createElement("small", null, "Data until ", day2(source.data_to))), source.error && /* @__PURE__ */ React4.createElement("div", { role: "alert" }, source.error), !totals && !source.error && /* @__PURE__ */ React4.createElement("p", null, "The first figures are on their way. Reload in a minute."), totals && /* @__PURE__ */ React4.createElement(React4.Fragment, null, /* @__PURE__ */ React4.createElement("dl", { className: "me-figures" }, Object.entries(totals.current).map(([name, value]) => /* @__PURE__ */ React4.createElement("div", { key: name }, /* @__PURE__ */ React4.createElement("dt", null, FIGURES[name]), /* @__PURE__ */ React4.createElement("dd", null, show(name, value), " ", /* @__PURE__ */ React4.createElement(
+  const key = list?.metric;
+  const money = source.currency;
+  return /* @__PURE__ */ React4.createElement("section", { className: "me-source" }, /* @__PURE__ */ React4.createElement("div", { className: "me-heading" }, /* @__PURE__ */ React4.createElement("div", null, /* @__PURE__ */ React4.createElement("h2", null, title), /* @__PURE__ */ React4.createElement("small", null, source.name)), source.data_to && /* @__PURE__ */ React4.createElement("small", null, "Data until ", day2(source.data_to))), source.error && /* @__PURE__ */ React4.createElement("div", { role: "alert" }, source.error), !totals && !source.error && /* @__PURE__ */ React4.createElement("p", null, "The first figures are on their way. Reload in a minute."), totals && /* @__PURE__ */ React4.createElement(React4.Fragment, null, /* @__PURE__ */ React4.createElement("dl", { className: "me-figures" }, Object.entries(totals.current).map(([name, value]) => /* @__PURE__ */ React4.createElement("div", { key: name }, /* @__PURE__ */ React4.createElement("dt", null, FIGURES[name]), /* @__PURE__ */ React4.createElement("dd", null, show(name, value, money), " ", /* @__PURE__ */ React4.createElement(
     Change,
     {
+      name,
       now: value,
-      before: totals.previous?.[name],
-      lowerIsBetter: name === "average_position"
+      before: totals.previous?.[name]
     }
   ))))), /* @__PURE__ */ React4.createElement("small", null, span(source.period), source.before && ", compared with " + span(source.before)), /* @__PURE__ */ React4.createElement("div", { className: "me-actions me-source-tabs" }, lists.map(({ title: title2 }, i) => /* @__PURE__ */ React4.createElement(
     "button",
@@ -628,9 +648,12 @@ function Source({ source, title }) {
       onClick: () => setTab(i)
     },
     title2
-  ))), list.rows.length ? /* @__PURE__ */ React4.createElement("ol", { className: "me-ranking" }, list.rows.map((row) => /* @__PURE__ */ React4.createElement("li", { key: row.label }, /* @__PURE__ */ React4.createElement("span", { title: row.label }, row.label || "(not set)"), /* @__PURE__ */ React4.createElement("b", null, number(row.current[key])), /* @__PURE__ */ React4.createElement(
+  ))), source.service === "google_ads" && /* @__PURE__ */ React4.createElement("small", null, "Conversions still come in for clicks of the last weeks."), list.rows.length ? /* @__PURE__ */ React4.createElement("ol", { className: "me-ranking" }, list.rows.map((row) => /* @__PURE__ */ React4.createElement("li", { key: row.label }, /* @__PURE__ */ React4.createElement("span", { title: row.label }, row.label || "(not set)", key === "cost" && /* @__PURE__ */ React4.createElement("small", null, number(row.current.clicks), " ", "clicks \xB7", " ", number(
+    row.current.conversions
+  ), " ", "conversions")), /* @__PURE__ */ React4.createElement("b", null, show(key, row.current[key], money)), /* @__PURE__ */ React4.createElement(
     Change,
     {
+      name: key,
       now: row.current[key],
       before: row.previous?.[key]
     }
@@ -639,11 +662,15 @@ function Source({ source, title }) {
 function Choose({ options, sources, services, cancel }) {
   const current = (service) => sources.find((s) => s.service === service)?.external_id;
   const only = (service) => options[service].length === 1 ? options[service][0].id : "";
-  const form = useForm2({
-    search_console: current("search_console") ?? only("search_console"),
-    analytics: current("analytics") ?? only("analytics")
-  });
-  return /* @__PURE__ */ React4.createElement("section", null, /* @__PURE__ */ React4.createElement("h2", null, "Choose what to follow"), /* @__PURE__ */ React4.createElement("p", null, "One property of each. The last 14 months are read once, then every morning."), options.errors.map((error) => /* @__PURE__ */ React4.createElement("div", { role: "alert", key: error }, error)), /* @__PURE__ */ React4.createElement(
+  const form = useForm2(
+    Object.fromEntries(
+      Object.keys(services).map((service) => [
+        service,
+        current(service) ?? only(service)
+      ])
+    )
+  );
+  return /* @__PURE__ */ React4.createElement("section", null, /* @__PURE__ */ React4.createElement("h2", null, "Choose what to follow"), /* @__PURE__ */ React4.createElement("p", null, "One of each. The last 14 months are read once, then every morning."), options.errors.map((error) => /* @__PURE__ */ React4.createElement("div", { role: "alert", key: error }, error)), /* @__PURE__ */ React4.createElement(
     "form",
     {
       onSubmit: (e) => {
@@ -752,7 +779,7 @@ function Performance(props) {
       },
       busy ? "Starting\u2026" : "Sync now"
     )
-  ), errors.google && /* @__PURE__ */ React4.createElement("div", { role: "alert" }, errors.google), connection?.error && /* @__PURE__ */ React4.createElement("div", { role: "alert" }, connection.error, canConnect && /* @__PURE__ */ React4.createElement(Connect, { ...props, again: true })), !connection && /* @__PURE__ */ React4.createElement("section", null, /* @__PURE__ */ React4.createElement("h2", null, "Connect Search Console and Analytics"), /* @__PURE__ */ React4.createElement("p", null, "See which searches and sources bring visitors, and let agents compare periods with real figures. Access is read-only."), canConnect ? /* @__PURE__ */ React4.createElement(Connect, { ...props }) : /* @__PURE__ */ React4.createElement("p", null, "Ask an administrator to connect Google.")), options && /* @__PURE__ */ React4.createElement(
+  ), errors.google && /* @__PURE__ */ React4.createElement("div", { role: "alert" }, errors.google), connection?.error && /* @__PURE__ */ React4.createElement("div", { role: "alert" }, connection.error, canConnect && /* @__PURE__ */ React4.createElement(Connect, { ...props, again: true })), !connection && /* @__PURE__ */ React4.createElement("section", null, /* @__PURE__ */ React4.createElement("h2", null, "Connect Search Console, Analytics and Google Ads"), /* @__PURE__ */ React4.createElement("p", null, "See which searches, sources and ads bring visitors, and let agents compare periods with real figures. This app only reads. Google asks for more on Google Ads because it has no read-only permission for it."), canConnect ? /* @__PURE__ */ React4.createElement(Connect, { ...props }) : /* @__PURE__ */ React4.createElement("p", null, "Ask an administrator to connect Google.")), options && /* @__PURE__ */ React4.createElement(
     Choose,
     {
       options,
@@ -773,7 +800,7 @@ function Performance(props) {
       variant: "outline",
       onClick: () => open("?choose=1")
     },
-    "Change properties"
+    "Change what is followed"
   ), /* @__PURE__ */ React4.createElement(Disconnect, null))));
 }
 

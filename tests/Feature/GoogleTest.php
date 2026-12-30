@@ -27,7 +27,7 @@ class GoogleTest extends TestCase
     {
         parent::setUp();
         $this->travelTo('2026-12-30 03:00:00');
-        config(['services.google' => ['client_id' => 'id-1', 'client_secret' => 'secret-1', 'service_account' => null]]);
+        config(['services.google' => ['client_id' => 'id-1', 'client_secret' => 'secret-1', 'service_account' => null, 'ads_version' => 'v26']]);
         $this->admin = User::factory()->create()->assignRole(Role::findOrCreate('Super Admin'));
         Http::preventStrayRequests();
     }
@@ -48,6 +48,20 @@ class GoogleTest extends TestCase
                 }
 
                 return Http::response(['rows' => $rows]);
+            },
+            'googleads.googleapis.com/v26/customers:listAccessibleCustomers' => Http::response(['resourceNames' => ['customers/111', 'customers/999']]),
+            'googleads.googleapis.com/v26/customers/999/*' => Http::response(['error' => ['code' => 403, 'details' => [['errors' => [['errorCode' => ['authorizationError' => 'CUSTOMER_NOT_ENABLED']]]]]]], 403),
+            'googleads.googleapis.com/v26/customers/111/*' => Http::response(['results' => [['customerClient' => ['id' => '2223334444', 'descriptiveName' => 'Own ads', 'currencyCode' => 'IDR', 'timeZone' => 'Asia/Jakarta']]]]),
+            // Two ad groups with the same names each day, over two pages.
+            'googleads.googleapis.com/v26/customers/2223334444/*' => function ($request) {
+                preg_match("/BETWEEN '(.+)' AND '(.+)'/", $request['query'], $range);
+                $rows = [];
+                for ($date = $range[1]; $date <= $range[2]; $date = date('Y-m-d', strtotime("$date +1 day"))) {
+                    $rows[] = ['segments' => ['date' => $date, 'conversionActionName' => 'Chat'], 'campaign' => ['name' => 'Brand'], 'searchTermView' => ['searchTerm' => 'web hotel'],
+                        'adGroupCriterion' => ['keyword' => ['text' => 'web hotel', 'matchType' => 'EXACT']], 'metrics' => ['costMicros' => '1500000000', 'clicks' => '2', 'impressions' => '20', 'conversions' => 0.5]];
+                }
+
+                return Http::response(['results' => $rows] + (isset($request['pageToken']) ? [] : ['nextPageToken' => 'p2']));
             },
             'analyticsdata.googleapis.com/*' => fn ($request) => Http::response(['rows' => [['dimensionValues' => array_slice([['value' => str_replace('-', '', $request['dateRanges'][0]['endDate'])], ['value' => 'google / organic']], 0, count($request['dimensions'])), 'metricValues' => array_map(fn () => ['value' => '3'], $request['metrics'])]]]),
         ]);
@@ -91,6 +105,35 @@ class GoogleTest extends TestCase
         $this->assertSame(454, DB::table('google_daily')->where(['source_id' => $console->id, 'report' => 'total'])->count());
         $this->assertSame(56, Performance::totals($console, Performance::lastDays($console))['current']['clicks']);
         $this->get('/admin/marketing/performance')->assertOk();
+    }
+
+    public function test_google_ads_through_a_manager_account(): void
+    {
+        $this->fakeGoogle();
+        $this->connect();
+        $this->get('/admin/marketing/performance?choose=1')->assertViewHas('page', fn ($p) => $p['props']['options']['google_ads'][0]['name'] === 'Own ads (222-333-4444)' && $p['props']['options']['errors'] === []);
+        $this->post('/admin/marketing/google/choose', ['google_ads' => '2223334444'])->assertSessionHasNoErrors();
+        $ads = GoogleSource::sole();
+        $this->assertSame(['111', 'IDR', 'Asia/Jakarta', '2025-10-01', '2026-12-29', null], [$ads->manager_id, $ads->currency, $ads->timezone, $ads->data_from, $ads->data_to, $ads->error]);
+        $this->assertSame(455, DB::table('google_daily')->where('report', 'search_term')->count());
+
+        $period = ['from' => '2026-12-01', 'to' => '2026-12-10'];
+        $this->assertEquals(['cost' => 30000, 'clicks' => 40, 'impressions' => 400, 'conversions' => 10, 'ctr_percent' => 10, 'cost_per_click' => 750, 'cost_per_conversion' => 3000], Performance::totals($ads, $period)['current']);
+        $this->assertSame('web hotel (exact)', Performance::rows($ads, 'keyword', $period)[0]['label']);
+        $this->assertEquals(['conversions' => 10], Performance::rows($ads, 'conversion', $period)[0]['current']);
+        $this->get('/admin/marketing/performance')->assertOk();
+        // Only ever reads.
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'googleads') && ! preg_match('#(:listAccessibleCustomers|/googleAds:search)$#', $request->url()));
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'customers/2223334444/') && $request->hasHeader('login-customer-id', '111'));
+    }
+
+    public function test_a_retired_ads_version_is_explained(): void
+    {
+        $this->fakeGoogle(['googleads.googleapis.com/*' => Http::response(['error' => ['code' => 400, 'details' => [['errors' => [['errorCode' => ['requestError' => 'UNSUPPORTED_VERSION']]]]]]], 400)]);
+        GoogleConnection::replace(['type' => 'oauth', 'refresh_token' => 'r']);
+        $source = $this->source(['service' => 'google_ads', 'external_id' => '2223334444', 'timezone' => 'Asia/Jakarta']);
+        SyncGoogleSource::dispatch($source->id);
+        $this->assertStringContainsString('GOOGLE_ADS_API_VERSION', $source->fresh()->error);
     }
 
     public function test_a_forged_or_refused_sign_in_changes_nothing(): void
@@ -189,6 +232,17 @@ class GoogleTest extends TestCase
         $this->assertSame(['2026-10', '2026-11', '2026-12'], array_column($call(['source' => 'search_console', 'from' => '2026-10-01', 'to' => '2026-12-28', 'trend' => 'month'])['trend'], 'start'));
         $this->assertStringContainsString('not available', $call(['source' => 'search_console', 'report' => 'landing']));
         $this->assertStringContainsString('no data yet', $call(['source' => 'analytics']));
+        $this->assertStringContainsString('not available', $call(['source' => 'search_console', 'metric' => 'cost']));
+        $ads = $this->source(['service' => 'google_ads', 'external_id' => '1', 'currency' => 'IDR', 'data_from' => '2026-10-01', 'data_to' => '2026-12-28']);
+        foreach (['Brand' => [100, 1], 'Generic' => [50, 9]] as $campaign => [$cost, $conversions]) {
+            DB::table('google_daily')->insert(['source_id' => $ads->id, 'report' => 'campaign', 'date' => '2026-12-10', 'label' => $campaign, 'cost' => $cost, 'clicks' => 5, 'impressions' => 50, 'conversions' => $conversions]);
+        }
+        $campaigns = ['source' => 'google_ads', 'report' => 'campaign', 'compare' => 'none'];
+        $this->assertSame(['Brand', 'Generic'], array_column($call($campaigns)['rows'], 'label'));
+        $answer = $call($campaigns + ['metric' => 'conversions']);
+        $this->assertSame(['Generic', 'Brand'], array_column($answer['rows'], 'label'));
+        $this->assertSame('IDR', $answer['currency']);
+        $this->assertStringContainsString('still incomplete', implode(' ', $answer['notes']));
         $this->assertSame('example.com', $call([], 'marketing_context')['performance']['sources'][0]['name']);
         Http::assertNothingSent();
     }

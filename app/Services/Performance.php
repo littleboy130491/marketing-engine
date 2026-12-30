@@ -10,7 +10,17 @@ use Illuminate\Support\Facades\DB;
 /** Adds up the stored daily figures and compares periods. */
 class Performance
 {
-    public const METRICS = ['search_console' => ['clicks', 'impressions'], 'analytics' => ['sessions', 'engaged_sessions', 'key_events']];
+    public const METRICS = ['search_console' => ['clicks', 'impressions'], 'analytics' => ['sessions', 'engaged_sessions', 'key_events'], 'google_ads' => ['cost', 'clicks', 'impressions', 'conversions']];
+
+    /** What rows are ranked and compared by, unless asked otherwise. */
+    public static function main(string $service, string $report = 'total'): string
+    {
+        return match (true) {
+            $report === 'event' => 'key_events',
+            $report === 'conversion' => 'conversions',
+            default => ['search_console' => 'clicks', 'analytics' => 'sessions', 'google_ads' => 'cost'][$service],
+        };
+    }
 
     /** The last days with data, and the same number of days before. */
     public static function lastDays(GoogleSource $source, int $days = 28): array
@@ -50,10 +60,10 @@ class Performance
     }
 
     /** @return list<array<string, mixed>> */
-    public static function rows(GoogleSource $source, string $report, array $period, ?array $before = null, ?string $contains = null, string $order = 'top', int $limit = 25): array
+    public static function rows(GoogleSource $source, string $report, array $period, ?array $before = null, ?string $contains = null, string $order = 'top', int $limit = 25, ?string $metric = null): array
     {
-        $main = $source->service === 'search_console' ? 'clicks' : ($report === 'event' ? 'key_events' : 'sessions');
-        $second = $source->service === 'search_console' ? 'impressions' : 'key_events';
+        $main = $metric ?? self::main($source->service, $report);
+        $second = $source->service === 'analytics' ? 'key_events' : 'impressions';
         $query = DB::table('google_daily')->where('source_id', $source->id)->where('report', $report)->groupBy('label')->select('label');
         $query->where(function (Builder $q) use ($period, $before) {
             $q->whereBetween('date', [$period['from'], $period['to']]);
@@ -68,8 +78,8 @@ class Performance
             if (! $range) {
                 continue;
             }
-            foreach (self::METRICS[$source->service] as $metric) {
-                $query->selectRaw("sum(case when date between ? and ? then $metric end) as {$name}_$metric", [$range['from'], $range['to']]);
+            foreach (self::METRICS[$source->service] as $column) {
+                $query->selectRaw("sum(case when date between ? and ? then $column end) as {$name}_$column", [$range['from'], $range['to']]);
             }
             if ($source->service === 'search_console') {
                 $query->selectRaw("sum(case when date between ? and ? then position * impressions end) as {$name}_position", [$range['from'], $range['to']]);
@@ -83,12 +93,12 @@ class Performance
         };
 
         return $query->orderByRaw("coalesce(now_$second, 0) desc")->orderBy('label')->limit($limit)->get()->map(function ($row) use ($source, $report, $before, $main) {
-            $now = self::figures($source->service, $row, 'now');
+            $now = self::figures($source->service, $row, 'now', $report);
             $result = $report === 'total' ? [] : ['label' => $row->label];
             $result['current'] = $now;
             if ($before) {
-                $old = self::figures($source->service, $row, 'before');
-                $result += ['previous' => $old, 'change' => $now[$main] - $old[$main], 'change_percent' => $old[$main] > 0 ? round(($now[$main] - $old[$main]) * 100 / $old[$main], 1) : null];
+                $old = self::figures($source->service, $row, 'before', $report);
+                $result += ['previous' => $old, 'change' => round($now[$main] - $old[$main], 2), 'change_percent' => $old[$main] > 0 ? round(($now[$main] - $old[$main]) * 100 / $old[$main], 1) : null];
             }
 
             return $result;
@@ -113,9 +123,21 @@ class Performance
         })->values()->all();
     }
 
-    private static function figures(string $service, ?object $row, string $prefix = ''): array
+    private static function figures(string $service, ?object $row, string $prefix = '', string $report = 'total'): array
     {
         $get = fn (string $key) => $row->{$prefix === '' ? $key : $prefix.'_'.$key} ?? 0;
+        // These lists only count events: the other figures would read as zero.
+        if (in_array($report, ['event', 'conversion'], true)) {
+            return [self::main($service, $report) => round((float) $get(self::main($service, $report)), 1)];
+        }
+        if ($service === 'google_ads') {
+            [$cost, $clicks, $impressions, $conversions] = [(float) $get('cost'), (int) $get('clicks'), (int) $get('impressions'), (float) $get('conversions')];
+
+            return ['cost' => round($cost, 2), 'clicks' => $clicks, 'impressions' => $impressions, 'conversions' => round($conversions, 1),
+                'ctr_percent' => $impressions ? round($clicks * 100 / $impressions, 2) : null,
+                'cost_per_click' => $clicks ? round($cost / $clicks, 2) : null,
+                'cost_per_conversion' => $conversions > 0 ? round($cost / $conversions, 2) : null];
+        }
         if ($service === 'search_console') {
             $impressions = (int) $get('impressions');
 

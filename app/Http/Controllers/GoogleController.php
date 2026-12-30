@@ -10,6 +10,7 @@ use App\Services\GoogleException;
 use App\Services\Performance;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -29,7 +30,7 @@ class GoogleController extends Controller
         $sources = GoogleSource::active()->orderByDesc('service')->get();
         $props = [
             'connection' => $connection?->only(['type', 'email', 'error']),
-            'sources' => $sources->map(fn (GoogleSource $source) => $source->only(['id', 'service', 'name', 'external_id', 'data_from', 'data_to', 'synced_at', 'error']) + self::summary($source)),
+            'sources' => $sources->map(fn (GoogleSource $source) => $source->only(['id', 'service', 'name', 'external_id', 'data_from', 'data_to', 'synced_at', 'error', 'currency']) + self::summary($source)),
             'services' => GoogleSource::SERVICES,
             'canConnect' => $canConnect,
             'oauthReady' => Google::oauthReady(),
@@ -53,7 +54,7 @@ class GoogleController extends Controller
         $before = Performance::covers($source, $before) ? $before : null;
         $lists = [];
         foreach (array_filter(GoogleSource::REPORTS[$source->service]) as $report => $title) {
-            $lists[] = ['title' => $title, 'rows' => Performance::rows($source, $report, $period, $before, limit: 8)];
+            $lists[] = ['title' => $title, 'metric' => Performance::main($source->service, $report), 'rows' => Performance::rows($source, $report, $period, $before, limit: 8)];
         }
 
         return ['period' => $period, 'before' => $before, 'totals' => Performance::totals($source, $period, $before), 'lists' => $lists];
@@ -89,7 +90,7 @@ class GoogleController extends Controller
 
     public function choose(Request $request): RedirectResponse
     {
-        $input = $request->validate(['search_console' => 'nullable|string|max:255', 'analytics' => 'nullable|string|max:255']);
+        $input = $request->validate(array_fill_keys(array_keys(GoogleSource::SERVICES), 'nullable|string|max:255'));
         try {
             $options = $this->google->options();
             $chosen = [];
@@ -98,7 +99,7 @@ class GoogleController extends Controller
                 if (! $option) {
                     return back()->withErrors([$service => 'The connected account has no access to this.']);
                 }
-                $chosen[$service] = $option + ['timezone' => $this->google->timezone($service, $id)];
+                $chosen[$service] = $option + ['timezone' => $option['timezone'] ?? $this->google->timezone($service, $id), 'manager_id' => null, 'currency' => null];
             }
         } catch (GoogleException $e) {
             return back()->withErrors(['google' => $e->getMessage()]);
@@ -109,7 +110,7 @@ class GoogleController extends Controller
 
             return collect($chosen)->map(fn ($option, $service) => GoogleSource::updateOrCreate(
                 ['service' => $service, 'external_id' => $option['id']],
-                ['name' => $option['name'], 'timezone' => $option['timezone'], 'active' => true, 'error' => null]));
+                Arr::only($option, ['name', 'timezone', 'manager_id', 'currency']) + ['active' => true, 'error' => null]));
         });
         $sources->each(fn (GoogleSource $source) => SyncGoogleSource::dispatch($source->id));
 
