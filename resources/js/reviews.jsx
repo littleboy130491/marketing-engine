@@ -1,0 +1,288 @@
+import { ProfileLinks, SavedLinks } from "./profile-links.jsx";
+const {
+    React,
+    adminUrl,
+    inertia: { Link, useForm },
+    ui: { Button },
+} = window.Sunrice;
+const reviewUrl = (suffix = "") => adminUrl("marketing/reviews" + suffix);
+const labels = {
+    business: "Business profile",
+    prospects: "Prospect",
+    competitors: "Competitor",
+    campaigns: "Campaign",
+};
+const humanize = (key) =>
+    key.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
+function Proposal({ item, fields }) {
+    const pending = item.status === "pending";
+    const form = useForm({ changes: item.changes, feedback: "" });
+    const decide = (decision) => {
+        form.transform((data) => ({ ...data, decision }));
+        form.post(reviewUrl("/" + item.id), { preserveScroll: true });
+    };
+    const specs = Object.assign({}, ...Object.values(fields[item.kind]));
+    return (
+        <details className="me-research me-review">
+            <summary>
+                <span className="me-tag">{labels[item.kind]}</span>{" "}
+                {item.subject}
+                <small>
+                    #{item.id} · {Object.keys(item.changes).length} fields
+                </small>
+            </summary>
+            <section>
+                <p>
+                    {item.agent} · {new Date(item.created_at).toLocaleString()}
+                </p>
+                <div className="me-notice">
+                    <b>Reason and evidence</b>
+                    <pre>{item.reason}</pre>
+                </div>
+                {item.kind === "prospects" &&
+                    item.original.email &&
+                    "email" in item.changes && (
+                        <p>
+                            Changing the email address clears the previous
+                            opt-in.
+                        </p>
+                    )}
+                {Object.entries(item.changes).map(([key, proposed]) => {
+                    if (key === "links")
+                        return (
+                            <div key={key} className="me-change">
+                                {item.original.links?.length > 0 && (
+                                    <>
+                                        <small>Previous</small>
+                                        <SavedLinks
+                                            links={item.original.links}
+                                        />
+                                    </>
+                                )}
+                                {pending ? (
+                                    <ProfileLinks
+                                        links={form.data.changes.links}
+                                        errors={form.errors}
+                                        onChange={(links) =>
+                                            form.setData("changes", {
+                                                ...form.data.changes,
+                                                links,
+                                            })
+                                        }
+                                    />
+                                ) : (
+                                    <>
+                                        <small>Proposed</small>
+                                        <SavedLinks links={proposed} />
+                                        {item.approved && (
+                                            <>
+                                                <small>Approved</small>
+                                                <SavedLinks
+                                                    links={item.approved.links}
+                                                />
+                                            </>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                        );
+                    const [label, example, type] = specs[key] || [
+                        humanize(key),
+                    ];
+                    const choices = Array.isArray(type)
+                        ? type
+                        : key === "stage"
+                          ? ["New", "Researching", "Qualified"]
+                          : item.kind === "campaigns" && key === "channel"
+                            ? ["Email", "Ad"]
+                            : null;
+                    const props = {
+                        value: form.data.changes[key] ?? "",
+                        onChange: (e) =>
+                            form.setData("changes", {
+                                ...form.data.changes,
+                                [key]: e.target.value,
+                            }),
+                        "aria-label": label,
+                    };
+                    return (
+                        <div key={key} className="me-change">
+                            <b>{label}</b>
+                            {item.original[key] != null && (
+                                <div className="me-before">
+                                    <small>Previous</small>
+                                    <pre>{item.original[key]}</pre>
+                                </div>
+                            )}
+                            {pending ? (
+                                choices ? (
+                                    <select {...props}>
+                                        {choices.map((v) => (
+                                            <option key={v}>{v}</option>
+                                        ))}
+                                    </select>
+                                ) : (
+                                    <textarea
+                                        rows={Math.min(
+                                            12,
+                                            Math.max(
+                                                2,
+                                                Math.ceil(
+                                                    String(proposed).length /
+                                                        70,
+                                                ),
+                                            ),
+                                        )}
+                                        {...props}
+                                    />
+                                )
+                            ) : (
+                                <>
+                                    <small>Proposed</small>
+                                    <pre>{proposed ?? "Cleared"}</pre>
+                                    {item.approved &&
+                                        item.approved[key] !== proposed && (
+                                            <>
+                                                <small>Approved edit</small>
+                                                <pre>
+                                                    {item.approved[key] ??
+                                                        "Cleared"}
+                                                </pre>
+                                            </>
+                                        )}
+                                </>
+                            )}
+                        </div>
+                    );
+                })}
+                {pending ? (
+                    <>
+                        <label>
+                            Feedback for the agent
+                            <textarea
+                                rows="2"
+                                placeholder="Required when returning work for revision"
+                                value={form.data.feedback}
+                                onChange={(e) =>
+                                    form.setData("feedback", e.target.value)
+                                }
+                            />
+                        </label>
+                        {Object.keys(form.errors).length > 0 && (
+                            <div role="alert">
+                                {Object.values(form.errors).join(" ")}
+                            </div>
+                        )}
+                        <div className="me-actions">
+                            <Button
+                                disabled={form.processing}
+                                onClick={() => decide("approved")}
+                            >
+                                {item.kind === "campaigns"
+                                    ? "Approve as draft"
+                                    : "Approve & save"}
+                            </Button>
+                            <Button
+                                variant="outline"
+                                disabled={form.processing}
+                                onClick={() => decide("returned")}
+                            >
+                                Return for revision
+                            </Button>
+                        </div>
+                    </>
+                ) : (
+                    item.feedback && (
+                        <div>
+                            <b>Feedback</b>
+                            <pre>{item.feedback}</pre>
+                        </div>
+                    )
+                )}
+            </section>
+        </details>
+    );
+}
+export function Reviews({
+    reviews,
+    status,
+    pendingReviews,
+    strategyFields,
+    endpoint,
+}) {
+    return (
+        <>
+            <header>
+                <div>
+                    <h1>Agent reviews</h1>
+                    <p>
+                        Check the evidence and edit proposed changes before
+                        saving. Campaigns stay in draft.
+                    </p>
+                </div>
+            </header>
+            <div className="me-actions me-tabs">
+                {["pending", "approved", "returned"].map((s) => (
+                    <Link
+                        key={s}
+                        className={s === status ? "me-action" : "me-outline"}
+                        href={reviewUrl("?status=" + s)}
+                    >
+                        {humanize(s)} {s === "pending" && pendingReviews}
+                    </Link>
+                ))}
+            </div>
+            {!reviews.total && (
+                <section>
+                    <h2>
+                        {status === "pending"
+                            ? "Nothing waiting for review"
+                            : "No " + status + " proposals"}
+                    </h2>
+                    <p>Agent proposals and your decisions appear here.</p>
+                </section>
+            )}
+            {reviews.data.map((item) => (
+                <Proposal
+                    key={item.id + item.status}
+                    item={item}
+                    fields={strategyFields}
+                />
+            ))}
+            {reviews.last_page > 1 && (
+                <footer>
+                    {reviews.prev_page_url && (
+                        <Link href={reviews.prev_page_url}>Previous</Link>
+                    )}
+                    Page {reviews.current_page} of {reviews.last_page}
+                    {reviews.next_page_url && (
+                        <Link href={reviews.next_page_url}>Next</Link>
+                    )}
+                </footer>
+            )}
+            <details className="me-research">
+                <summary>Connect an AI agent</summary>
+                <section>
+                    <p>
+                        Use the marketing server with a dedicated agent account.
+                        Keep tokens private.
+                    </p>
+                    <b>HTTP endpoint</b>
+                    <pre>{endpoint}</pre>
+                    <p>
+                        Use a bearer token with AI access and marketing agent
+                        permission. A hosted agent needs a reachable HTTPS
+                        address.
+                    </p>
+                    <b>Local command</b>
+                    <pre>php artisan mcp:start marketing</pre>
+                    <p>
+                        Run from this project with MARKETING_MCP_USER set to the
+                        agent account. Start with marketing_context and ask the
+                        agent to read returned reviews before proposing changes.
+                    </p>
+                </section>
+            </details>
+        </>
+    );
+}

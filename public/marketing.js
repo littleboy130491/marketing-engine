@@ -1,0 +1,1492 @@
+// resources/js/profile-links.jsx
+var {
+  React,
+  inertia: { usePage }
+} = window.Sunrice;
+function OpenLink({ url: url2, children }) {
+  try {
+    const address = new URL(url2);
+    if (["http:", "https:"].includes(address.protocol))
+      return /* @__PURE__ */ React.createElement(
+        "a",
+        {
+          className: "me-link",
+          href: address.href,
+          target: "_blank",
+          rel: "noopener noreferrer",
+          title: address.href
+        },
+        children,
+        " \u2197"
+      );
+  } catch {
+  }
+  return null;
+}
+function SavedLinks({ links }) {
+  return links?.length ? /* @__PURE__ */ React.createElement("ul", null, links.map(({ type, url: url2, label }, i) => /* @__PURE__ */ React.createElement("li", { key: i }, type, " \xB7 ", label && label + " \xB7 ", /* @__PURE__ */ React.createElement(OpenLink, { url: url2 }, url2)))) : /* @__PURE__ */ React.createElement("p", null, "No additional links");
+}
+function ProfileLinks({ links, onChange, errors = {}, primary }) {
+  const { linkTypes, linkLimit } = usePage().props;
+  const list = links || [];
+  const add = (type) => onChange([...list, { type, url: "", label: "" }]);
+  const change = (i, key, value) => onChange(
+    list.map(
+      (row, index) => index === i ? { ...row, [key]: value } : row
+    )
+  );
+  return /* @__PURE__ */ React.createElement("div", { className: "me-wide me-links" }, /* @__PURE__ */ React.createElement("div", { className: "me-heading" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "Websites & profiles"), /* @__PURE__ */ React.createElement("p", null, "Add regional sites, social accounts, business listings or other useful pages.")), /* @__PURE__ */ React.createElement(OpenLink, { url: primary }, "Open primary site")), list.map((row, i) => /* @__PURE__ */ React.createElement("div", { key: i, className: "me-link-row" }, /* @__PURE__ */ React.createElement("label", null, "Type", /* @__PURE__ */ React.createElement(
+    "select",
+    {
+      "aria-label": "Link type " + (i + 1),
+      value: row.type,
+      onChange: (e) => change(i, "type", e.target.value)
+    },
+    linkTypes.map((t) => /* @__PURE__ */ React.createElement("option", { key: t }, t))
+  )), /* @__PURE__ */ React.createElement("label", null, "URL", /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      type: "url",
+      required: true,
+      maxLength: 2048,
+      value: row.url,
+      placeholder: "https://",
+      onChange: (e) => change(i, "url", e.target.value)
+    }
+  )), /* @__PURE__ */ React.createElement("label", null, "Label (optional)", /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      maxLength: 100,
+      value: row.label || "",
+      placeholder: "e.g. Jakarta branch",
+      onChange: (e) => change(i, "label", e.target.value)
+    }
+  )), /* @__PURE__ */ React.createElement("div", { className: "me-actions" }, /* @__PURE__ */ React.createElement(OpenLink, { url: row.url }, "Open"), /* @__PURE__ */ React.createElement(
+    "button",
+    {
+      type: "button",
+      "aria-label": "Remove link " + (i + 1),
+      onClick: () => onChange(list.filter((_, n) => n !== i))
+    },
+    "Remove"
+  )), Object.entries(errors).filter(([key]) => key.startsWith("links." + i + ".")).map(([key, msg]) => /* @__PURE__ */ React.createElement("small", { key, className: "me-wide me-error" }, msg)))), list.length < linkLimit && /* @__PURE__ */ React.createElement("div", { className: "me-actions" }, [
+    ["Website", "Website"],
+    ["Instagram", "Social profile"],
+    ["Google Business Profile", "Google Business Profile"],
+    ["Other", "Other link"]
+  ].map(([value, text]) => /* @__PURE__ */ React.createElement(
+    "button",
+    {
+      key: value,
+      type: "button",
+      className: "me-outline",
+      onClick: () => add(value)
+    },
+    "+ ",
+    text
+  ))));
+}
+
+// resources/js/reviews.jsx
+var {
+  React: React2,
+  adminUrl,
+  inertia: { Link, useForm },
+  ui: { Button }
+} = window.Sunrice;
+var reviewUrl = (suffix = "") => adminUrl("marketing/reviews" + suffix);
+var labels = {
+  business: "Business profile",
+  prospects: "Prospect",
+  competitors: "Competitor",
+  campaigns: "Campaign"
+};
+var humanize = (key) => key.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
+function Proposal({ item, fields }) {
+  const pending = item.status === "pending";
+  const form = useForm({ changes: item.changes, feedback: "" });
+  const decide = (decision) => {
+    form.transform((data) => ({ ...data, decision }));
+    form.post(reviewUrl("/" + item.id), { preserveScroll: true });
+  };
+  const specs = Object.assign({}, ...Object.values(fields[item.kind]));
+  return /* @__PURE__ */ React2.createElement("details", { className: "me-research me-review" }, /* @__PURE__ */ React2.createElement("summary", null, /* @__PURE__ */ React2.createElement("span", { className: "me-tag" }, labels[item.kind]), " ", item.subject, /* @__PURE__ */ React2.createElement("small", null, "#", item.id, " \xB7 ", Object.keys(item.changes).length, " fields")), /* @__PURE__ */ React2.createElement("section", null, /* @__PURE__ */ React2.createElement("p", null, item.agent, " \xB7 ", new Date(item.created_at).toLocaleString()), /* @__PURE__ */ React2.createElement("div", { className: "me-notice" }, /* @__PURE__ */ React2.createElement("b", null, "Reason and evidence"), /* @__PURE__ */ React2.createElement("pre", null, item.reason)), item.kind === "prospects" && item.original.email && "email" in item.changes && /* @__PURE__ */ React2.createElement("p", null, "Changing the email address clears the previous opt-in."), Object.entries(item.changes).map(([key, proposed]) => {
+    if (key === "links")
+      return /* @__PURE__ */ React2.createElement("div", { key, className: "me-change" }, item.original.links?.length > 0 && /* @__PURE__ */ React2.createElement(React2.Fragment, null, /* @__PURE__ */ React2.createElement("small", null, "Previous"), /* @__PURE__ */ React2.createElement(
+        SavedLinks,
+        {
+          links: item.original.links
+        }
+      )), pending ? /* @__PURE__ */ React2.createElement(
+        ProfileLinks,
+        {
+          links: form.data.changes.links,
+          errors: form.errors,
+          onChange: (links) => form.setData("changes", {
+            ...form.data.changes,
+            links
+          })
+        }
+      ) : /* @__PURE__ */ React2.createElement(React2.Fragment, null, /* @__PURE__ */ React2.createElement("small", null, "Proposed"), /* @__PURE__ */ React2.createElement(SavedLinks, { links: proposed }), item.approved && /* @__PURE__ */ React2.createElement(React2.Fragment, null, /* @__PURE__ */ React2.createElement("small", null, "Approved"), /* @__PURE__ */ React2.createElement(
+        SavedLinks,
+        {
+          links: item.approved.links
+        }
+      ))));
+    const [label, example, type] = specs[key] || [
+      humanize(key)
+    ];
+    const choices = Array.isArray(type) ? type : key === "stage" ? ["New", "Researching", "Qualified"] : item.kind === "campaigns" && key === "channel" ? ["Email", "Ad"] : null;
+    const props = {
+      value: form.data.changes[key] ?? "",
+      onChange: (e) => form.setData("changes", {
+        ...form.data.changes,
+        [key]: e.target.value
+      }),
+      "aria-label": label
+    };
+    return /* @__PURE__ */ React2.createElement("div", { key, className: "me-change" }, /* @__PURE__ */ React2.createElement("b", null, label), item.original[key] != null && /* @__PURE__ */ React2.createElement("div", { className: "me-before" }, /* @__PURE__ */ React2.createElement("small", null, "Previous"), /* @__PURE__ */ React2.createElement("pre", null, item.original[key])), pending ? choices ? /* @__PURE__ */ React2.createElement("select", { ...props }, choices.map((v) => /* @__PURE__ */ React2.createElement("option", { key: v }, v))) : /* @__PURE__ */ React2.createElement(
+      "textarea",
+      {
+        rows: Math.min(
+          12,
+          Math.max(
+            2,
+            Math.ceil(
+              String(proposed).length / 70
+            )
+          )
+        ),
+        ...props
+      }
+    ) : /* @__PURE__ */ React2.createElement(React2.Fragment, null, /* @__PURE__ */ React2.createElement("small", null, "Proposed"), /* @__PURE__ */ React2.createElement("pre", null, proposed ?? "Cleared"), item.approved && item.approved[key] !== proposed && /* @__PURE__ */ React2.createElement(React2.Fragment, null, /* @__PURE__ */ React2.createElement("small", null, "Approved edit"), /* @__PURE__ */ React2.createElement("pre", null, item.approved[key] ?? "Cleared"))));
+  }), pending ? /* @__PURE__ */ React2.createElement(React2.Fragment, null, /* @__PURE__ */ React2.createElement("label", null, "Feedback for the agent", /* @__PURE__ */ React2.createElement(
+    "textarea",
+    {
+      rows: "2",
+      placeholder: "Required when returning work for revision",
+      value: form.data.feedback,
+      onChange: (e) => form.setData("feedback", e.target.value)
+    }
+  )), Object.keys(form.errors).length > 0 && /* @__PURE__ */ React2.createElement("div", { role: "alert" }, Object.values(form.errors).join(" ")), /* @__PURE__ */ React2.createElement("div", { className: "me-actions" }, /* @__PURE__ */ React2.createElement(
+    Button,
+    {
+      disabled: form.processing,
+      onClick: () => decide("approved")
+    },
+    item.kind === "campaigns" ? "Approve as draft" : "Approve & save"
+  ), /* @__PURE__ */ React2.createElement(
+    Button,
+    {
+      variant: "outline",
+      disabled: form.processing,
+      onClick: () => decide("returned")
+    },
+    "Return for revision"
+  ))) : item.feedback && /* @__PURE__ */ React2.createElement("div", null, /* @__PURE__ */ React2.createElement("b", null, "Feedback"), /* @__PURE__ */ React2.createElement("pre", null, item.feedback))));
+}
+function Reviews({
+  reviews,
+  status,
+  pendingReviews,
+  strategyFields,
+  endpoint
+}) {
+  return /* @__PURE__ */ React2.createElement(React2.Fragment, null, /* @__PURE__ */ React2.createElement("header", null, /* @__PURE__ */ React2.createElement("div", null, /* @__PURE__ */ React2.createElement("h1", null, "Agent reviews"), /* @__PURE__ */ React2.createElement("p", null, "Check the evidence and edit proposed changes before saving. Campaigns stay in draft."))), /* @__PURE__ */ React2.createElement("div", { className: "me-actions me-tabs" }, ["pending", "approved", "returned"].map((s) => /* @__PURE__ */ React2.createElement(
+    Link,
+    {
+      key: s,
+      className: s === status ? "me-action" : "me-outline",
+      href: reviewUrl("?status=" + s)
+    },
+    humanize(s),
+    " ",
+    s === "pending" && pendingReviews
+  ))), !reviews.total && /* @__PURE__ */ React2.createElement("section", null, /* @__PURE__ */ React2.createElement("h2", null, status === "pending" ? "Nothing waiting for review" : "No " + status + " proposals"), /* @__PURE__ */ React2.createElement("p", null, "Agent proposals and your decisions appear here.")), reviews.data.map((item) => /* @__PURE__ */ React2.createElement(
+    Proposal,
+    {
+      key: item.id + item.status,
+      item,
+      fields: strategyFields
+    }
+  )), reviews.last_page > 1 && /* @__PURE__ */ React2.createElement("footer", null, reviews.prev_page_url && /* @__PURE__ */ React2.createElement(Link, { href: reviews.prev_page_url }, "Previous"), "Page ", reviews.current_page, " of ", reviews.last_page, reviews.next_page_url && /* @__PURE__ */ React2.createElement(Link, { href: reviews.next_page_url }, "Next")), /* @__PURE__ */ React2.createElement("details", { className: "me-research" }, /* @__PURE__ */ React2.createElement("summary", null, "Connect an AI agent"), /* @__PURE__ */ React2.createElement("section", null, /* @__PURE__ */ React2.createElement("p", null, "Use the marketing server with a dedicated agent account. Keep tokens private."), /* @__PURE__ */ React2.createElement("b", null, "HTTP endpoint"), /* @__PURE__ */ React2.createElement("pre", null, endpoint), /* @__PURE__ */ React2.createElement("p", null, "Use a bearer token with AI access and marketing agent permission. A hosted agent needs a reachable HTTPS address."), /* @__PURE__ */ React2.createElement("b", null, "Local command"), /* @__PURE__ */ React2.createElement("pre", null, "php artisan mcp:start marketing"), /* @__PURE__ */ React2.createElement("p", null, "Run from this project with MARKETING_MCP_USER set to the agent account. Start with marketing_context and ask the agent to read returned reviews before proposing changes."))));
+}
+
+// resources/js/marketing.jsx
+var {
+  React: React3,
+  inertia: { Link: Link2, Head, router, useForm: useForm2 },
+  adminUrl: adminUrl2,
+  registerPage,
+  ui: { Button: Button2 }
+} = window.Sunrice;
+var { useState } = React3;
+var url = (path) => adminUrl2("marketing/" + path);
+var titles = {
+  overview: "Overview",
+  reviews: "Agent reviews",
+  business: "Business profile",
+  discover: "Discover companies",
+  prospects: "Prospects",
+  competitors: "Competitors",
+  campaigns: "Campaigns"
+};
+function Go({ to, children, primary = false }) {
+  return /* @__PURE__ */ React3.createElement(Link2, { className: primary ? "me-action" : "me-link", href: url(to) }, children);
+}
+function Header({ title, detail, children }) {
+  return /* @__PURE__ */ React3.createElement("header", null, /* @__PURE__ */ React3.createElement("div", null, /* @__PURE__ */ React3.createElement("h1", null, title), /* @__PURE__ */ React3.createElement("p", null, detail)), /* @__PURE__ */ React3.createElement("div", { className: "me-actions" }, children));
+}
+function Errors({ form }) {
+  const errors = Object.values(form.errors);
+  return errors.length ? /* @__PURE__ */ React3.createElement("div", { role: "alert" }, errors.join(" ")) : null;
+}
+function Field({
+  form,
+  name,
+  label,
+  type = "text",
+  options,
+  placeholder,
+  required = false,
+  wide = false
+}) {
+  const props = {
+    name,
+    list: name === "segment" ? "me-segments" : void 0,
+    step: type === "number" ? "any" : void 0,
+    min: type === "number" ? 0 : void 0,
+    required,
+    placeholder: placeholder ?? {
+      name: "Your company",
+      offer: "Products or services and the outcome they deliver",
+      audience: "Industries, locations, company size and decision makers",
+      advantage: "What makes your offer different?",
+      proof: "Customer results, testimonials or credentials",
+      market: "Unmet needs and where to find potential buyers",
+      company: "Company name",
+      contact: "Full name",
+      need: "What is blocking them today?",
+      strategy: "What would you offer and how would you follow up?",
+      title: "e.g. Spring referrals",
+      body: "Write your message or use a starter template."
+    }[name],
+    "aria-invalid": !!form.errors[name],
+    value: form.data[name] ?? "",
+    onChange: (e) => form.setData(name, e.target.value)
+  };
+  return /* @__PURE__ */ React3.createElement("label", { className: wide ? "me-wide" : "" }, label, required ? " *" : "", options ? /* @__PURE__ */ React3.createElement("select", { ...props }, options.map((v) => /* @__PURE__ */ React3.createElement("option", { key: v, value: v }, v || "Select\u2026"))) : type === "area" ? /* @__PURE__ */ React3.createElement(
+    "textarea",
+    {
+      rows: name === "body" || name === "evidence" ? 7 : 3,
+      ...props
+    }
+  ) : /* @__PURE__ */ React3.createElement("input", { type, ...props }), form.errors[name] && /* @__PURE__ */ React3.createElement("small", { className: "me-error" }, form.errors[name]));
+}
+function Pager({ records }) {
+  return records.last_page > 1 ? /* @__PURE__ */ React3.createElement("footer", null, records.prev_page_url && /* @__PURE__ */ React3.createElement(Link2, { href: records.prev_page_url }, "\u2190 Previous"), " ", "Page ", records.current_page, " of ", records.last_page, " ", records.next_page_url && /* @__PURE__ */ React3.createElement(Link2, { href: records.next_page_url }, "Next \u2192")) : null;
+}
+var paths = {
+  users: "M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2 M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 4a3.5 3.5 0 0 1 0 7 M18 14a5 5 0 0 1 4 5v2",
+  search: "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0 M16 16l5 5",
+  mail: "M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2 M2 7l10 6L22 7",
+  target: "M21 12a9 9 0 1 1-9-9 M17 12a5 5 0 1 1-5-5 M12 12l6-6 M17 7V4l3-2v2h2l-2 3Z",
+  trophy: "M6 3h12v5a6 6 0 1 1-12 0Z M6 5H2q0 6 5 6 M18 5h4q0 6-5 6 M12 14v6 M7 21h10",
+  arrow: "M5 12h14m-6-6 6 6-6 6",
+  right: "M9 6l6 6-6 6",
+  plus: "M5 12h14M12 5v14",
+  check: "M5 12l4 4 10-10",
+  building: "M3 21h18 M5 21V3h10v18 M15 9h5v12 M9 7h2m-2 4h2m-2 4h2",
+  bars: "M4 20V9m8 11V4m8 16v-7",
+  clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2"
+};
+function Icon({ name, size = 18 }) {
+  return /* @__PURE__ */ React3.createElement(
+    "svg",
+    {
+      "aria-hidden": "true",
+      width: size,
+      height: size,
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "1.8",
+      strokeLinecap: "round",
+      strokeLinejoin: "round"
+    },
+    /* @__PURE__ */ React3.createElement("path", { d: paths[name] })
+  );
+}
+function Cover() {
+  return /* @__PURE__ */ React3.createElement(
+    "svg",
+    {
+      "aria-hidden": "true",
+      className: "me-art",
+      viewBox: "0 0 320 200",
+      fill: "none"
+    },
+    /* @__PURE__ */ React3.createElement("defs", null, /* @__PURE__ */ React3.createElement("linearGradient", { id: "me-paper", x2: "1", y2: "1" }, /* @__PURE__ */ React3.createElement("stop", { stopColor: "#fff" }), /* @__PURE__ */ React3.createElement("stop", { offset: "1", stopColor: "#e9efff" })), /* @__PURE__ */ React3.createElement("linearGradient", { id: "me-blue", x2: "1", y2: "1" }, /* @__PURE__ */ React3.createElement("stop", { stopColor: "#799aff" }), /* @__PURE__ */ React3.createElement("stop", { offset: "1", stopColor: "#3444dc" }))),
+    /* @__PURE__ */ React3.createElement("g", { stroke: "#9eb4f9", opacity: ".6", strokeDasharray: "4 5" }, /* @__PURE__ */ React3.createElement(
+      "ellipse",
+      {
+        cx: "161",
+        cy: "103",
+        rx: "149",
+        ry: "67",
+        transform: "rotate(-18 161 103)"
+      }
+    ), /* @__PURE__ */ React3.createElement("circle", { cx: "159", cy: "103", r: "95" })),
+    /* @__PURE__ */ React3.createElement("g", { transform: "rotate(11 170 100)" }, /* @__PURE__ */ React3.createElement(
+      "rect",
+      {
+        x: "92",
+        y: "38",
+        width: "157",
+        height: "117",
+        rx: "14",
+        fill: "url(#me-blue)"
+      }
+    ), /* @__PURE__ */ React3.createElement(
+      "path",
+      {
+        stroke: "#a2b6ff",
+        strokeWidth: "6",
+        strokeLinecap: "round",
+        d: "M111 56h45"
+      }
+    )),
+    /* @__PURE__ */ React3.createElement("g", { transform: "rotate(-9 146 106)" }, /* @__PURE__ */ React3.createElement(
+      "rect",
+      {
+        x: "60",
+        y: "55",
+        width: "175",
+        height: "113",
+        rx: "14",
+        fill: "#7e92db",
+        opacity: ".22"
+      }
+    ), /* @__PURE__ */ React3.createElement(
+      "rect",
+      {
+        x: "60",
+        y: "49",
+        width: "175",
+        height: "113",
+        rx: "14",
+        fill: "url(#me-paper)",
+        stroke: "#afc3ff"
+      }
+    ), /* @__PURE__ */ React3.createElement("circle", { cx: "98", cy: "87", r: "22", fill: "#dce6ff" }), /* @__PURE__ */ React3.createElement("circle", { cx: "98", cy: "81", r: "7", fill: "#627bf5" }), /* @__PURE__ */ React3.createElement("path", { d: "M85 100a13 11 0 0 1 26 0q-13 12-26 0", fill: "#627bf5" }), /* @__PURE__ */ React3.createElement(
+      "path",
+      {
+        d: "M136 79h69",
+        stroke: "#627bf5",
+        strokeWidth: "8",
+        strokeLinecap: "round"
+      }
+    ), /* @__PURE__ */ React3.createElement(
+      "path",
+      {
+        d: "M136 95h45M81 128h123M81 142h72",
+        stroke: "#c2d1f8",
+        strokeWidth: "6",
+        strokeLinecap: "round"
+      }
+    )),
+    /* @__PURE__ */ React3.createElement(
+      "circle",
+      {
+        cx: "216",
+        cy: "137",
+        r: "27",
+        fill: "#0baa86",
+        stroke: "white",
+        strokeWidth: "5"
+      }
+    ),
+    /* @__PURE__ */ React3.createElement(
+      "path",
+      {
+        d: "M205 137l8 8 15-17",
+        stroke: "white",
+        strokeWidth: "5",
+        strokeLinecap: "round",
+        strokeLinejoin: "round"
+      }
+    ),
+    /* @__PURE__ */ React3.createElement(
+      "path",
+      {
+        d: "M52 23q2 13 14 14-12 1-14 14-2-13-14-14 12-1 14-14M267 95q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10",
+        fill: "#6781fa"
+      }
+    ),
+    /* @__PURE__ */ React3.createElement("circle", { cx: "35", cy: "151", r: "4", fill: "#15b59e" })
+  );
+}
+function Empty({ icon, title, children }) {
+  return /* @__PURE__ */ React3.createElement("div", { className: "me-empty" }, /* @__PURE__ */ React3.createElement("span", { className: "me-symbol" }, /* @__PURE__ */ React3.createElement(Icon, { name: icon, size: 24 })), /* @__PURE__ */ React3.createElement("h2", null, title), /* @__PURE__ */ React3.createElement("p", null, children));
+}
+var { usePage: usePage2 } = window.Sunrice.inertia;
+var number = (n) => Number(n).toLocaleString(void 0, { maximumFractionDigits: 2 });
+function Plan({ data }) {
+  const { revenue_goal, deal_value, close_rate, budget, capacity, currency } = data;
+  if (!(revenue_goal > 0 && deal_value > 0 && close_rate > 0 && close_rate <= 100))
+    return /* @__PURE__ */ React3.createElement("p", { className: "me-wide" }, "Enter a sales target, average contract and close rate to estimate the required pipeline.");
+  const wins = Math.ceil(revenue_goal / deal_value), leads = Math.ceil(wins * 100 / close_rate);
+  return /* @__PURE__ */ React3.createElement("div", { className: "me-wide me-notice" }, /* @__PURE__ */ React3.createElement("b", null, "Monthly targets"), /* @__PURE__ */ React3.createElement("p", null, number(wins), " new customers require about ", number(leads), " ", "qualified leads at a ", close_rate, "% close rate."), budget != null && budget !== "" && /* @__PURE__ */ React3.createElement("p", null, "Planned spend per qualified lead \xB7 ", currency?.toUpperCase(), " ", number(budget / leads), ". Per new customer \xB7", " ", currency?.toUpperCase(), " ", number(budget / wins), "."), capacity != null && capacity !== "" && capacity < wins && /* @__PURE__ */ React3.createElement("strong", null, "Capacity is short by ", wins - capacity, " customers. Review price, capacity or the sales goal before increasing spend."));
+}
+function Strategy({ form, kind }) {
+  const { strategyFields, business, segmentOptions, samples } = usePage2().props;
+  const suggestions = new Set(
+    [
+      business?.segment,
+      ...segmentOptions || [],
+      ...(samples || []).map((a) => a.segment)
+    ].filter(Boolean)
+  );
+  return /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement("datalist", { id: "me-segments" }, [...suggestions].map((s) => /* @__PURE__ */ React3.createElement("option", { value: s, key: s }))), Object.entries(strategyFields[kind]).map(
+    ([heading, fields], index) => {
+      const names = Object.keys(fields), filled = names.filter(
+        (key) => String(form.data[key] ?? "").trim()
+      ).length;
+      const hasError = names.some((key) => form.errors[key]);
+      return /* @__PURE__ */ React3.createElement(
+        "details",
+        {
+          key: heading,
+          className: "me-research",
+          open: hasError || index === 0
+        },
+        /* @__PURE__ */ React3.createElement("summary", null, heading, " ", /* @__PURE__ */ React3.createElement("small", null, filled, " / ", names.length)),
+        /* @__PURE__ */ React3.createElement("section", { className: "me-grid" }, kind === "prospects" && index === 0 && business && /* @__PURE__ */ React3.createElement("div", { className: "me-notice me-wide" }, /* @__PURE__ */ React3.createElement("b", null, "Compare with your ideal customer"), /* @__PURE__ */ React3.createElement("p", null, business.must_have || business.audience), business.avoid && /* @__PURE__ */ React3.createElement("span", null, "Exclude \xB7 ", business.avoid)), Object.entries(fields).map(
+          ([key, [label, example, type]]) => {
+            const numeric = [
+              "money",
+              "positive",
+              "integer",
+              "rate",
+              "count"
+            ].includes(type);
+            return /* @__PURE__ */ React3.createElement(
+              Field,
+              {
+                key,
+                form,
+                name: key,
+                label,
+                placeholder: example,
+                options: Array.isArray(type) ? ["", ...type] : void 0,
+                type: numeric ? "number" : [
+                  "area",
+                  "url",
+                  "date"
+                ].includes(type) ? type : "text"
+              }
+            );
+          }
+        ), kind === "business" && names.includes("budget") && /* @__PURE__ */ React3.createElement(Plan, { data: form.data }), kind === "campaigns" && /* @__PURE__ */ React3.createElement("div", { className: "me-wide" }, /* @__PURE__ */ React3.createElement("small", null, "Leave the segment empty to include all segments. Only eligible prospects can receive email.")))
+      );
+    }
+  ));
+}
+function StrategyOverview({ actions, segments, business }) {
+  const today = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE");
+  return /* @__PURE__ */ React3.createElement(React3.Fragment, null, actions.length > 0 && /* @__PURE__ */ React3.createElement("section", null, /* @__PURE__ */ React3.createElement("div", { className: "me-heading" }, /* @__PURE__ */ React3.createElement("h2", null, "Next actions"), /* @__PURE__ */ React3.createElement(Go, { to: "prospects" }, "All prospects")), actions.map((a) => /* @__PURE__ */ React3.createElement(
+    Link2,
+    {
+      key: a.id,
+      className: "me-row",
+      href: url("prospects?edit=" + a.id)
+    },
+    /* @__PURE__ */ React3.createElement("div", null, /* @__PURE__ */ React3.createElement("b", null, a.company), /* @__PURE__ */ React3.createElement("p", null, a.next_action)),
+    /* @__PURE__ */ React3.createElement(
+      "span",
+      {
+        className: a.follow_up < today ? "me-error" : "me-tag"
+      },
+      a.follow_up < today ? "Overdue \xB7 " : a.follow_up === today ? "Today \xB7 " : "",
+      a.follow_up
+    )
+  ))), business?.revenue_goal > 0 && /* @__PURE__ */ React3.createElement("section", null, /* @__PURE__ */ React3.createElement("div", { className: "me-heading" }, /* @__PURE__ */ React3.createElement("h2", null, "Acquisition plan"), /* @__PURE__ */ React3.createElement(Go, { to: "business" }, "Edit plan")), /* @__PURE__ */ React3.createElement(Plan, { data: business })), segments.length > 0 && /* @__PURE__ */ React3.createElement("section", null, /* @__PURE__ */ React3.createElement("h2", null, "Pipeline by segment"), /* @__PURE__ */ React3.createElement("p", null, "Current stages across all non-archived prospects."), segments.map((s) => /* @__PURE__ */ React3.createElement(GoSegment, { key: s.segment, item: s }))));
+}
+function GoSegment({ item: s }) {
+  return /* @__PURE__ */ React3.createElement(
+    Link2,
+    {
+      className: "me-row",
+      href: url("prospects?segment=" + encodeURIComponent(s.segment))
+    },
+    /* @__PURE__ */ React3.createElement("b", null, s.segment),
+    /* @__PURE__ */ React3.createElement("span", null, s.total, " prospects \xB7 ", s.qualified, " qualified \xB7 ", s.wins, " won"),
+    /* @__PURE__ */ React3.createElement(Icon, { name: "right" })
+  );
+}
+function Outcomes({ campaign: c, business }) {
+  const f = useForm2(
+    c.outcomes || {
+      as_of: (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE"),
+      spend: "",
+      "Qualified leads": "",
+      Meetings: "",
+      "New customers": "",
+      learning: ""
+    }
+  );
+  const metric = c.metric || "Qualified leads";
+  const leads = Number(f.data["Qualified leads"]);
+  const customers = Number(f.data["New customers"]);
+  const plannedWins = business?.deal_value > 0 ? Math.ceil(business.revenue_goal / business.deal_value) : 0;
+  const plannedLeads = business?.close_rate > 0 ? Math.ceil(plannedWins * 100 / business.close_rate) : 0;
+  const qty = f.data[metric], budget = c.spend_limit;
+  return /* @__PURE__ */ React3.createElement("details", { className: "me-results" }, /* @__PURE__ */ React3.createElement("summary", null, c.outcomes ? metric + " \xB7 " + c.outcomes[metric] + (c.target ? " / " + c.target : "") + " \xB7 " + c.outcomes.as_of : "Record results"), /* @__PURE__ */ React3.createElement(
+    "form",
+    {
+      onSubmit: (e) => {
+        e.preventDefault();
+        f.post(url("campaigns/" + c.id + "/outcomes"), {
+          preserveScroll: true
+        });
+      }
+    },
+    /* @__PURE__ */ React3.createElement("p", null, "Update cumulative totals from your sales or ad platform. Saving replaces the previous totals."),
+    /* @__PURE__ */ React3.createElement("div", { className: "me-grid" }, [
+      "as_of",
+      "spend",
+      "Qualified leads",
+      "Meetings",
+      "New customers"
+    ].map((key) => /* @__PURE__ */ React3.createElement(
+      Field,
+      {
+        key,
+        name: key,
+        type: key === "as_of" ? "date" : "number",
+        form: f,
+        required: true,
+        label: key === "as_of" ? "Results through" : key === "spend" ? "Total spend" : key
+      }
+    ))),
+    /* @__PURE__ */ React3.createElement("div", { className: "me-notice" }, /* @__PURE__ */ React3.createElement("b", null, metric, " \xB7 ", qty || 0, c.target ? " / " + c.target : ""), qty > 0 && f.data.spend !== "" && /* @__PURE__ */ React3.createElement("p", null, "Cost per result \xB7 ", business?.currency, " ", number(f.data.spend / qty)), leads > 0 && f.data.spend !== "" && plannedLeads > 0 && business.budget != null && /* @__PURE__ */ React3.createElement("p", null, "Cost per qualified lead \xB7", " ", number(f.data.spend / leads), " against", " ", number(business.budget / plannedLeads), " ", "planned.", " ", f.data.spend / leads > business.budget / plannedLeads ? "Check targeting and the offer before increasing spend." : ""), customers > 0 && f.data.spend !== "" && /* @__PURE__ */ React3.createElement("p", null, "Acquisition cost per customer \xB7", " ", number(f.data.spend / customers)), c.target && qty !== "" && /* @__PURE__ */ React3.createElement("p", null, qty >= Number(c.target) ? "Target reached" : c.target - qty + " more needed"), budget != null && budget !== "" && Number(f.data.spend) > Number(budget) && /* @__PURE__ */ React3.createElement("p", null, "Spend exceeds the campaign budget."), c.decision_rule && /* @__PURE__ */ React3.createElement("p", null, "Decision rule \xB7 ", c.decision_rule)),
+    /* @__PURE__ */ React3.createElement(
+      Field,
+      {
+        name: "learning",
+        type: "area",
+        label: "What worked and what will you change?",
+        form: f
+      }
+    ),
+    /* @__PURE__ */ React3.createElement(Errors, { form: f }),
+    /* @__PURE__ */ React3.createElement(Button2, { disabled: f.processing }, "Save results")
+  ));
+}
+function Overview({
+  business,
+  counts,
+  eligible,
+  recent,
+  activity,
+  stages,
+  campaignCount,
+  pendingReviews,
+  actions,
+  segments
+}) {
+  const total = Object.values(counts).reduce((n, v) => n + Number(v), 0) - Number(counts.Archived || 0);
+  const steps = [
+    [
+      !!business,
+      "Set up your business profile",
+      "Describe your offer and who you want to reach.",
+      "business",
+      "Set up profile"
+    ],
+    [
+      !!total,
+      "Add your first prospect",
+      "Find a company or add one from your network.",
+      "prospects?new=1",
+      "Add prospect"
+    ],
+    [
+      !!campaignCount,
+      "Create a campaign",
+      "Draft an email or ad and preview the personalized copy.",
+      "campaigns?new=Email",
+      "Create campaign"
+    ]
+  ];
+  const next = steps.find(([done2]) => !done2);
+  const done = steps.filter(([ok]) => ok).length;
+  const metrics = [
+    ["users", "Prospects", total, "prospects"],
+    [
+      "target",
+      "Qualified",
+      counts.Qualified || 0,
+      "prospects?stage=Qualified"
+    ],
+    ["mail", "Email eligible", eligible, "prospects?stage=Eligible"],
+    ["trophy", "Won", counts.Won || 0, "prospects?stage=Won"]
+  ];
+  const statuses = {
+    queued: "Queued",
+    sending: "Sending",
+    accepted: "Accepted",
+    skipped: "Skipped",
+    failed: "Failed"
+  };
+  return /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement(
+    Header,
+    {
+      title: "Overview",
+      detail: business?.name || "Your prospects, pipeline and outreach."
+    },
+    /* @__PURE__ */ React3.createElement(Link2, { className: "me-outline", href: url("discover") }, /* @__PURE__ */ React3.createElement(Icon, { name: "search", size: 16 }), "Discover"),
+    /* @__PURE__ */ React3.createElement(Go, { primary: true, to: "prospects?new=1" }, /* @__PURE__ */ React3.createElement(Icon, { name: "plus" }), "Add prospect")
+  ), pendingReviews > 0 && /* @__PURE__ */ React3.createElement("div", { className: "me-notice me-heading" }, /* @__PURE__ */ React3.createElement("b", null, pendingReviews, " agent", " ", pendingReviews === 1 ? "proposal" : "proposals", " ready for review"), /* @__PURE__ */ React3.createElement(Go, { primary: true, to: "reviews" }, "Review changes ", /* @__PURE__ */ React3.createElement(Icon, { name: "arrow" }))), next && /* @__PURE__ */ React3.createElement("section", { className: "me-banner" }, /* @__PURE__ */ React3.createElement("div", null, /* @__PURE__ */ React3.createElement("small", null, "GETTING STARTED"), /* @__PURE__ */ React3.createElement("h2", null, next[1]), /* @__PURE__ */ React3.createElement("p", null, next[2]), /* @__PURE__ */ React3.createElement(Go, { primary: true, to: next[3] }, next[4], " ", /* @__PURE__ */ React3.createElement(Icon, { name: "arrow", size: 16 }))), /* @__PURE__ */ React3.createElement(Cover, null)), /* @__PURE__ */ React3.createElement("div", { className: "me-metrics" }, metrics.map(([icon, label, n, path]) => /* @__PURE__ */ React3.createElement(Link2, { key: icon, href: url(path) }, /* @__PURE__ */ React3.createElement("div", null, /* @__PURE__ */ React3.createElement("span", null, label), /* @__PURE__ */ React3.createElement("strong", null, n)), /* @__PURE__ */ React3.createElement("span", { className: "me-symbol tone-" + icon }, /* @__PURE__ */ React3.createElement(Icon, { name: icon, size: 20 }))))), /* @__PURE__ */ React3.createElement("div", { className: "me-grid" }, /* @__PURE__ */ React3.createElement("section", null, /* @__PURE__ */ React3.createElement("div", { className: "me-heading" }, /* @__PURE__ */ React3.createElement("h2", null, "Prospect pipeline"), /* @__PURE__ */ React3.createElement(Go, { to: "prospects" }, "View all ", /* @__PURE__ */ React3.createElement(Icon, { name: "arrow", size: 15 }))), stages.filter((s) => s !== "Archived").map((stage) => /* @__PURE__ */ React3.createElement(
+    Link2,
+    {
+      key: stage,
+      className: "me-stage",
+      href: url("prospects?stage=" + stage)
+    },
+    /* @__PURE__ */ React3.createElement("span", null, stage),
+    /* @__PURE__ */ React3.createElement("div", null, /* @__PURE__ */ React3.createElement(
+      "i",
+      {
+        className: "stage-" + stage,
+        style: {
+          width: (counts[stage] || 0) * 100 / Math.max(1, total) + "%"
+        }
+      }
+    )),
+    /* @__PURE__ */ React3.createElement("b", null, counts[stage] || 0)
+  ))), next ? /* @__PURE__ */ React3.createElement("section", null, /* @__PURE__ */ React3.createElement("div", { className: "me-heading" }, /* @__PURE__ */ React3.createElement("h2", null, "Setup checklist"), /* @__PURE__ */ React3.createElement("small", null, done, " of 3 complete")), steps.map(([ok, title, detail, href], i) => /* @__PURE__ */ React3.createElement(
+    Link2,
+    {
+      className: "me-step",
+      key: title,
+      href: url(
+        ok ? [
+          "business",
+          "prospects",
+          "campaigns"
+        ][i] : href
+      )
+    },
+    /* @__PURE__ */ React3.createElement(
+      "span",
+      {
+        className: ok ? "is-done" : next[1] === title ? "is-next" : ""
+      },
+      ok ? /* @__PURE__ */ React3.createElement(Icon, { name: "check", size: 16 }) : i + 1
+    ),
+    title,
+    /* @__PURE__ */ React3.createElement(Icon, { name: "right", size: 15 })
+  ))) : /* @__PURE__ */ React3.createElement(Activity, { activity, statuses })), /* @__PURE__ */ React3.createElement(
+    StrategyOverview,
+    {
+      actions,
+      segments,
+      business
+    }
+  ), recent.length > 0 && /* @__PURE__ */ React3.createElement("section", null, /* @__PURE__ */ React3.createElement("div", { className: "me-heading" }, /* @__PURE__ */ React3.createElement("h2", null, "Recently updated"), /* @__PURE__ */ React3.createElement(Icon, { name: "clock" })), recent.map((r) => /* @__PURE__ */ React3.createElement(
+    Link2,
+    {
+      className: "me-row",
+      href: url(r.kind + "?edit=" + r.id),
+      key: r.id
+    },
+    /* @__PURE__ */ React3.createElement("span", { className: "me-initial" }, r.company[0]),
+    /* @__PURE__ */ React3.createElement("b", null, r.company),
+    /* @__PURE__ */ React3.createElement("span", { className: "me-tag" }, r.kind === "competitors" ? "Competitor" : r.stage),
+    /* @__PURE__ */ React3.createElement("time", null, new Date(r.updated_at).toLocaleDateString(
+      void 0,
+      { day: "numeric", month: "short" }
+    )),
+    /* @__PURE__ */ React3.createElement(Icon, { name: "right", size: 16 })
+  ))), next && Object.keys(activity).length > 0 && /* @__PURE__ */ React3.createElement(Activity, { activity, statuses }));
+}
+function Activity({ activity, statuses }) {
+  return /* @__PURE__ */ React3.createElement("section", null, /* @__PURE__ */ React3.createElement("div", { className: "me-heading" }, /* @__PURE__ */ React3.createElement("h2", null, "Email activity"), /* @__PURE__ */ React3.createElement(Go, { to: "campaigns" }, "Campaigns ", /* @__PURE__ */ React3.createElement(Icon, { name: "arrow", size: 15 }))), Object.entries(statuses).map(([id, label]) => /* @__PURE__ */ React3.createElement("div", { key: id, className: "me-status" }, label, /* @__PURE__ */ React3.createElement("b", null, activity[id] || 0))), /* @__PURE__ */ React3.createElement("p", null, "Accepted by the mail server. Delivery and opens aren\u2019t tracked."));
+}
+function Business({ business }) {
+  const f = useForm2(business || {});
+  return /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement(
+    Header,
+    {
+      title: "Business profile",
+      detail: "Give your team and connected AI agents a shared brief."
+    }
+  ), /* @__PURE__ */ React3.createElement(
+    "form",
+    {
+      onSubmit: (e) => {
+        e.preventDefault();
+        f.post(url("business"), {
+          onSuccess: () => {
+            if (!business) router.get(url("overview"));
+          }
+        });
+      }
+    },
+    /* @__PURE__ */ React3.createElement("section", { className: "me-grid" }, /* @__PURE__ */ React3.createElement(
+      Field,
+      {
+        form: f,
+        name: "name",
+        label: "Business name",
+        required: true
+      }
+    ), /* @__PURE__ */ React3.createElement(
+      Field,
+      {
+        form: f,
+        name: "website",
+        label: "Primary website",
+        type: "url",
+        placeholder: "https://"
+      }
+    ), /* @__PURE__ */ React3.createElement(
+      ProfileLinks,
+      {
+        links: f.data.links,
+        primary: f.data.website,
+        errors: f.errors,
+        onChange: (links) => f.setData("links", links)
+      }
+    ), Object.entries({
+      offer: "What do you offer?",
+      audience: "Ideal customer and demographics",
+      advantage: "Why choose you?",
+      proof: "Reputation and results",
+      market: "Market gaps and channels"
+    }).map(([k, label]) => /* @__PURE__ */ React3.createElement(
+      Field,
+      {
+        key: k,
+        form: f,
+        name: k,
+        label,
+        type: "area",
+        required: ["offer", "audience"].includes(k),
+        wide: k === "market"
+      }
+    ))),
+    /* @__PURE__ */ React3.createElement(Strategy, { form: f, kind: "business" }),
+    /* @__PURE__ */ React3.createElement(Errors, { form: f }),
+    /* @__PURE__ */ React3.createElement("div", { className: "me-actions" }, /* @__PURE__ */ React3.createElement(Button2, { disabled: f.processing }, f.processing ? "Saving\u2026" : "Save profile"), business && /* @__PURE__ */ React3.createElement(Go, { to: "overview" }, "Back to overview"))
+  ));
+}
+function Editor({ record, kind, stages, cancel }) {
+  const prospect = kind === "prospects";
+  const f = useForm2({
+    kind,
+    stage: "New",
+    ...record,
+    consent: record.suppressed ? "" : record.consent || "",
+    opt_in: record.consented_at && !record.suppressed ? true : void 0
+  });
+  const fields = prospect ? {
+    condition: "Current situation",
+    need: "Problem to solve",
+    goal: "Desired outcome",
+    channel: "How to reach them",
+    strategy: "Outreach strategy"
+  } : {
+    offer: "Offer and pricing",
+    strength: "Strengths",
+    weakness: "Weaknesses",
+    gap: "Opportunity to differentiate"
+  };
+  return /* @__PURE__ */ React3.createElement(
+    "form",
+    {
+      onSubmit: (e) => {
+        e.preventDefault();
+        f.transform((d) => {
+          const data = { ...d };
+          if (!data.opt_in) {
+            delete data.opt_in;
+            data.consent = null;
+          }
+          return data;
+        });
+        f.post(url("accounts" + (record.id ? "/" + record.id : "")), {
+          onSuccess: cancel
+        });
+      }
+    },
+    /* @__PURE__ */ React3.createElement(
+      Header,
+      {
+        title: (record.id ? "Edit " : "Add ") + (prospect ? "prospect" : "competitor"),
+        detail: record.id ? record.company : "Start with the company name. You can add research later."
+      },
+      /* @__PURE__ */ React3.createElement(Button2, { type: "button", variant: "outline", onClick: cancel }, "Cancel"),
+      /* @__PURE__ */ React3.createElement(Button2, { type: "submit", disabled: f.processing }, f.processing ? "Saving\u2026" : "Save " + (prospect ? "prospect" : "competitor"))
+    ),
+    /* @__PURE__ */ React3.createElement("section", { className: "me-grid" }, /* @__PURE__ */ React3.createElement(Field, { form: f, name: "company", label: "Company", required: true }), /* @__PURE__ */ React3.createElement(
+      Field,
+      {
+        form: f,
+        name: "website",
+        label: "Primary website",
+        type: "url",
+        placeholder: "https://"
+      }
+    ), prospect && /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement(Field, { form: f, name: "contact", label: "Contact name" }), /* @__PURE__ */ React3.createElement(
+      Field,
+      {
+        form: f,
+        name: "stage",
+        label: "Stage",
+        options: stages
+      }
+    ), /* @__PURE__ */ React3.createElement("label", null, "Email", /* @__PURE__ */ React3.createElement(
+      "input",
+      {
+        type: "email",
+        value: f.data.email || "",
+        onChange: (e) => f.setData({
+          ...f.data,
+          email: e.target.value,
+          opt_in: false,
+          consent: ""
+        })
+      }
+    )), /* @__PURE__ */ React3.createElement("div", null, record.suppressed && record.email === f.data.email ? /* @__PURE__ */ React3.createElement("p", null, "Unsubscribed. Email is blocked.") : /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement("label", null, /* @__PURE__ */ React3.createElement(
+      "input",
+      {
+        type: "checkbox",
+        checked: !!f.data.opt_in,
+        disabled: !f.data.email,
+        onChange: (e) => f.setData(
+          "opt_in",
+          e.target.checked
+        )
+      }
+    ), " ", "Confirmed marketing opt-in"), f.data.opt_in && /* @__PURE__ */ React3.createElement(
+      Field,
+      {
+        form: f,
+        name: "consent",
+        label: "Proof of consent, source and date",
+        required: true
+      }
+    )))), /* @__PURE__ */ React3.createElement(
+      ProfileLinks,
+      {
+        links: f.data.links,
+        primary: f.data.website,
+        errors: f.errors,
+        onChange: (links) => f.setData("links", links)
+      }
+    )),
+    prospect && record.recommendation && /* @__PURE__ */ React3.createElement("div", { className: "me-notice" }, /* @__PURE__ */ React3.createElement("b", null, "Last saved assessment \xB7 ", record.recommendation), /* @__PURE__ */ React3.createElement("p", null, "Based on fit, problem evidence, buying window, budget and access to the decision maker. Save changes to reassess.")),
+    /* @__PURE__ */ React3.createElement(Strategy, { form: f, kind }),
+    /* @__PURE__ */ React3.createElement(
+      "details",
+      {
+        className: "me-research",
+        open: !!record.id || !!record.evidence
+      },
+      /* @__PURE__ */ React3.createElement("summary", null, "Research &", " ", prospect ? "outreach strategy" : "competitive analysis"),
+      /* @__PURE__ */ React3.createElement("section", { className: "me-grid" }, Object.entries(fields).map(([k, label]) => /* @__PURE__ */ React3.createElement(
+        Field,
+        {
+          key: k,
+          form: f,
+          name: k,
+          label,
+          type: "area",
+          wide: k === "strategy"
+        }
+      )), /* @__PURE__ */ React3.createElement(
+        Field,
+        {
+          form: f,
+          name: "evidence",
+          label: "Research notes and sources",
+          type: "area",
+          wide: true
+        }
+      ))
+    ),
+    /* @__PURE__ */ React3.createElement(Errors, { form: f }),
+    /* @__PURE__ */ React3.createElement("div", { className: "me-actions" }, /* @__PURE__ */ React3.createElement(Button2, { type: "submit", disabled: f.processing }, f.processing ? "Saving\u2026" : "Save " + (prospect ? "prospect" : "competitor")), /* @__PURE__ */ React3.createElement(Button2, { type: "button", variant: "outline", onClick: cancel }, "Cancel"))
+  );
+}
+function Accounts({ page, records, filters, edit, stages, segmentOptions }) {
+  const [record, set] = useState(
+    edit || (new URLSearchParams(location.search).has("new") ? {} : null)
+  );
+  const prospect = page === "prospects";
+  const type = prospect ? "prospect" : "competitor";
+  const [query, update] = useState(filters.q || "");
+  const [stage, select] = useState(filters.stage || "");
+  const [segment, chooseSegment] = useState(filters.segment || "");
+  const filtered = filters.q || filters.stage || filters.segment;
+  function search(stageValue = stage, segmentValue = segment) {
+    router.get(
+      url(page),
+      {
+        q: query || void 0,
+        stage: stageValue || void 0,
+        segment: segmentValue || void 0
+      },
+      { preserveScroll: true }
+    );
+  }
+  if (record)
+    return /* @__PURE__ */ React3.createElement(
+      Editor,
+      {
+        kind: page,
+        record,
+        stages,
+        cancel: () => {
+          set(null);
+          if (location.search.includes("edit=") || location.search.includes("new="))
+            router.get(url(page));
+        }
+      }
+    );
+  return /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement(
+    Header,
+    {
+      title: titles[page],
+      detail: prospect ? "Track customer needs, contact details and qualification." : "Compare offers and find gaps in the market."
+    },
+    /* @__PURE__ */ React3.createElement(Link2, { className: "me-outline", href: url("discover") }, /* @__PURE__ */ React3.createElement(Icon, { name: "search", size: 16 }), "Discover"),
+    /* @__PURE__ */ React3.createElement(Button2, { onClick: () => set({}) }, /* @__PURE__ */ React3.createElement(Icon, { name: "plus" }), "Add ", type)
+  ), /* @__PURE__ */ React3.createElement("section", { className: "me-table" }, /* @__PURE__ */ React3.createElement(
+    "form",
+    {
+      className: "me-actions me-filter",
+      onSubmit: (e) => {
+        e.preventDefault();
+        search();
+      }
+    },
+    /* @__PURE__ */ React3.createElement(
+      "input",
+      {
+        type: "search",
+        "aria-label": "Search",
+        name: "q",
+        value: query,
+        onChange: (e) => update(e.target.value),
+        placeholder: prospect ? "Search company, contact or email" : "Search companies"
+      }
+    ),
+    segmentOptions.length > 0 && /* @__PURE__ */ React3.createElement(
+      "select",
+      {
+        "aria-label": "Segment",
+        value: segment,
+        onChange: (e) => {
+          chooseSegment(e.target.value);
+          search(stage, e.target.value);
+        }
+      },
+      /* @__PURE__ */ React3.createElement("option", { value: "" }, "All segments"),
+      segmentOptions.map((s) => /* @__PURE__ */ React3.createElement("option", { key: s }, s))
+    ),
+    prospect && /* @__PURE__ */ React3.createElement(
+      "select",
+      {
+        "aria-label": "Stage",
+        name: "stage",
+        value: stage,
+        onChange: (e) => {
+          select(e.target.value);
+          search(e.target.value);
+        }
+      },
+      /* @__PURE__ */ React3.createElement("option", { value: "" }, "All stages"),
+      [...stages, "Eligible"].map((s) => /* @__PURE__ */ React3.createElement("option", { key: s, value: s }, s === "Eligible" ? "Email eligible" : s))
+    ),
+    /* @__PURE__ */ React3.createElement(Button2, { type: "submit", variant: "outline" }, /* @__PURE__ */ React3.createElement(Icon, { name: "search", size: 16 }), "Search"),
+    filtered && /* @__PURE__ */ React3.createElement(Go, { to: page }, "Clear filters")
+  ), !records.total ? /* @__PURE__ */ React3.createElement(
+    Empty,
+    {
+      icon: filtered ? "search" : prospect ? "users" : "building",
+      title: filtered ? "No matches" : "No " + page + " yet"
+    },
+    filtered ? "Try a different search or clear your filters." : "Add a " + type + " manually or use Discover to find companies online."
+  ) : /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement("div", { className: "me-company me-columns" }, /* @__PURE__ */ React3.createElement("span", null, "Company (", records.total, ")"), /* @__PURE__ */ React3.createElement("span", null, prospect ? "Contact" : "Offer"), /* @__PURE__ */ React3.createElement("span", null, prospect ? "Recommendation" : "Opportunity"), /* @__PURE__ */ React3.createElement("span", null, prospect ? "Stage" : "")), records.data.map((r) => /* @__PURE__ */ React3.createElement(
+    "button",
+    {
+      className: "me-company",
+      key: r.id,
+      onClick: () => set(r)
+    },
+    /* @__PURE__ */ React3.createElement("span", null, /* @__PURE__ */ React3.createElement("span", { className: "me-initial" }, r.company[0]), /* @__PURE__ */ React3.createElement("strong", null, r.company, /* @__PURE__ */ React3.createElement("small", null, r.segment), !!r.links?.length && /* @__PURE__ */ React3.createElement("small", null, r.links.length + (r.website ? 1 : 0), " ", "saved links"))),
+    /* @__PURE__ */ React3.createElement("span", null, prospect ? r.contact || r.email || r.channel || "\u2014" : r.offer || "\u2014", /* @__PURE__ */ React3.createElement("small", null, prospect ? r.contact && r.email : r.website)),
+    /* @__PURE__ */ React3.createElement("span", null, prospect ? /* @__PURE__ */ React3.createElement(React3.Fragment, null, r.recommendation || r.stage, /* @__PURE__ */ React3.createElement("small", null, r.suppressed ? "Unsubscribed" : r.consented_at ? "Opted in" : "No opt-in")) : r.counter_move || r.gap || "\u2014"),
+    /* @__PURE__ */ React3.createElement("span", null, prospect && /* @__PURE__ */ React3.createElement(
+      "span",
+      {
+        className: "me-tag stage-" + r.stage
+      },
+      r.stage
+    ), /* @__PURE__ */ React3.createElement(Icon, { name: "right", size: 16 }))
+  )), /* @__PURE__ */ React3.createElement(Pager, { records }))));
+}
+function Discover({ business, providers, available, results, stages }) {
+  const [provider, choose] = useState(available[0] || "firecrawl");
+  const connected = available.includes(provider);
+  const f = useForm2({
+    query: business?.search_terms || [business?.segment, business?.location].filter(Boolean).join(" ") || ""
+  });
+  const [record, set] = useState(null);
+  const [list, save] = useState(results);
+  if (record?.kind)
+    return /* @__PURE__ */ React3.createElement(
+      Editor,
+      {
+        record,
+        kind: record.kind,
+        stages,
+        cancel: () => set(null)
+      }
+    );
+  return /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement(
+    Header,
+    {
+      title: "Discover companies",
+      detail: "Search the web, review the sources and save promising matches."
+    },
+    /* @__PURE__ */ React3.createElement(Go, { to: "prospects?new=1" }, "Add manually")
+  ), /* @__PURE__ */ React3.createElement("section", null, !connected && /* @__PURE__ */ React3.createElement("div", { className: "me-notice" }, /* @__PURE__ */ React3.createElement("b", null, "Web search needs a connection"), /* @__PURE__ */ React3.createElement("p", null, "Configure FIRECRAWL_API_KEY or TAVILY_API_KEY in the application environment. You can still add companies manually."), /* @__PURE__ */ React3.createElement("div", { className: "me-actions" }, /* @__PURE__ */ React3.createElement(Go, { to: "prospects?new=1" }, "Add prospect \u2192"), /* @__PURE__ */ React3.createElement(Go, { to: "competitors?new=1" }, "Add competitor \u2192"))), /* @__PURE__ */ React3.createElement(
+    "form",
+    {
+      className: "me-actions",
+      onSubmit: (e) => {
+        e.preventDefault();
+        set(null);
+        f.transform((d) => ({ ...d, provider }));
+        f.post(url("discover"), {
+          onSuccess: (p) => save(p.props.results)
+        });
+      }
+    },
+    /* @__PURE__ */ React3.createElement(
+      "select",
+      {
+        "aria-label": "Discovery provider",
+        disabled: !connected || f.processing,
+        value: provider,
+        onChange: (e) => {
+          choose(e.target.value);
+          f.clearErrors();
+          set(null);
+          save(null);
+        }
+      },
+      Object.entries(providers).map(([id, name]) => /* @__PURE__ */ React3.createElement(
+        "option",
+        {
+          key: id,
+          value: id,
+          disabled: !available.includes(id)
+        },
+        name,
+        !available.includes(id) && " (API key required)"
+      ))
+    ),
+    /* @__PURE__ */ React3.createElement(
+      "input",
+      {
+        disabled: !connected,
+        "aria-label": "Search the web",
+        placeholder: "e.g. Independent hotels in Bali",
+        required: true,
+        value: f.data.query,
+        onChange: (e) => f.setData("query", e.target.value)
+      }
+    ),
+    /* @__PURE__ */ React3.createElement(Button2, { disabled: !connected || f.processing }, f.processing ? "Working\u2026" : "Search web")
+  ), connected && business && /* @__PURE__ */ React3.createElement("div", { className: "me-actions me-suggestions" }, [
+    [
+      "Find prospects",
+      business.search_terms || [business.segment, business.location].filter(Boolean).join(" ")
+    ],
+    [
+      "Find alternatives",
+      [business.offer, business.location].filter(Boolean).join(" ")
+    ],
+    [
+      "Buying signals",
+      [business.segment, business.trigger_events].filter(Boolean).join(" ")
+    ]
+  ].filter(([, v]) => v).map(([label, v]) => /* @__PURE__ */ React3.createElement(
+    "button",
+    {
+      type: "button",
+      key: label,
+      className: "me-tag",
+      onClick: () => f.setData("query", v.slice(0, 300))
+    },
+    label
+  ))), /* @__PURE__ */ React3.createElement(Errors, { form: f })), list?.length === 0 && /* @__PURE__ */ React3.createElement("section", null, /* @__PURE__ */ React3.createElement(Empty, { icon: "search", title: "No matches" }, "Try a broader search or remove a location.")), list?.map((r, i) => {
+    const item = record?.index === i ? record : r;
+    return /* @__PURE__ */ React3.createElement("section", { key: i }, /* @__PURE__ */ React3.createElement("h2", null, r.company), /* @__PURE__ */ React3.createElement(
+      "a",
+      {
+        className: "me-link",
+        href: r.website,
+        target: "_blank",
+        rel: "noreferrer"
+      },
+      r.website,
+      " \u2197"
+    ), /* @__PURE__ */ React3.createElement("p", null, r.evidence), item.index === i && /* @__PURE__ */ React3.createElement("pre", null, item.evidence), /* @__PURE__ */ React3.createElement("div", { className: "me-actions" }, /* @__PURE__ */ React3.createElement(
+      Button2,
+      {
+        variant: "outline",
+        disabled: f.processing,
+        onClick: () => {
+          f.transform(() => ({
+            provider,
+            url: r.website
+          }));
+          f.post(url("discover"), {
+            preserveScroll: true,
+            onSuccess: (p) => set({
+              ...r,
+              index: i,
+              evidence: p.props.research
+            })
+          });
+        }
+      },
+      "Read page"
+    ), ["prospects", "competitors"].map((kind) => /* @__PURE__ */ React3.createElement(
+      Button2,
+      {
+        key: kind,
+        variant: "outline",
+        onClick: () => set({ ...item, kind })
+      },
+      "+ ",
+      kind.slice(0, -1)
+    ))));
+  }));
+}
+function Preview({ draft, person, business }) {
+  const expand = (text) => text.replace(
+    /\{(\w+)\}/g,
+    (_, key) => (key === "business" ? business?.name : ["cta", "destination"].includes(key) ? draft[key] : [
+      "offer",
+      "advantage",
+      "promise",
+      "entry_offer"
+    ].includes(key) ? business?.[key] : person?.[key]) || "[" + key + " missing]"
+  );
+  const subject = expand(draft.subject), body = expand(draft.body);
+  return /* @__PURE__ */ React3.createElement("div", null, /* @__PURE__ */ React3.createElement("h2", null, "Preview", person && " \xB7 " + person.company), !person && /* @__PURE__ */ React3.createElement("p", null, "Add a prospect to preview personalized fields."), /* @__PURE__ */ React3.createElement("b", null, subject), /* @__PURE__ */ React3.createElement("pre", null, body), draft.channel === "Email" && /* @__PURE__ */ React3.createElement("p", null, "An unsubscribe link will be added automatically."), draft.channel === "Ad" && /* @__PURE__ */ React3.createElement(
+    Button2,
+    {
+      type: "button",
+      variant: "outline",
+      onClick: async () => {
+        try {
+          await navigator.clipboard.writeText(
+            subject + "\n" + body
+          );
+          window.Sunrice.toast.success("Copied");
+        } catch {
+          window.Sunrice.toast.error(
+            "Select and copy the preview manually."
+          );
+        }
+      }
+    },
+    "Copy ad"
+  ));
+}
+function Composer({ draft, variables, business, samples, cancel }) {
+  const f = useForm2(draft);
+  const [index, select] = useState(0);
+  const people = samples.filter(
+    (p) => !f.data.segment || p.segment === f.data.segment.trim()
+  );
+  const [target, focus] = useState("body");
+  return /* @__PURE__ */ React3.createElement(
+    "form",
+    {
+      onSubmit: (e) => {
+        e.preventDefault();
+        f.post(url("campaigns" + (draft.id ? "/" + draft.id : "")), {
+          onSuccess: cancel
+        });
+      }
+    },
+    /* @__PURE__ */ React3.createElement(
+      Header,
+      {
+        title: "Campaign editor",
+        detail: "Save a draft, then review your audience before launching."
+      },
+      /* @__PURE__ */ React3.createElement(Button2, { type: "button", variant: "outline", onClick: cancel }, "Cancel"),
+      /* @__PURE__ */ React3.createElement(Button2, { disabled: f.processing }, "Save draft")
+    ),
+    /* @__PURE__ */ React3.createElement(Errors, { form: f }),
+    /* @__PURE__ */ React3.createElement("section", { className: "me-grid" }, /* @__PURE__ */ React3.createElement(Field, { form: f, name: "title", label: "Campaign name", required: true }), /* @__PURE__ */ React3.createElement(
+      Field,
+      {
+        form: f,
+        name: "channel",
+        label: "Channel",
+        options: ["Email", "Ad"]
+      }
+    )),
+    /* @__PURE__ */ React3.createElement(Strategy, { kind: "campaigns", form: f }),
+    business && /* @__PURE__ */ React3.createElement("div", { className: "me-notice" }, /* @__PURE__ */ React3.createElement("b", null, "Offer \xB7 ", business.entry_offer || business.offer), /* @__PURE__ */ React3.createElement("p", null, business.promise || business.advantage), business.proof && /* @__PURE__ */ React3.createElement("p", null, "Proof \xB7 ", business.proof)),
+    /* @__PURE__ */ React3.createElement("div", { className: "me-grid" }, /* @__PURE__ */ React3.createElement(
+      "section",
+      {
+        onFocus: (e) => {
+          if (["subject", "body"].includes(e.target.name))
+            focus(e.target.name);
+        }
+      },
+      /* @__PURE__ */ React3.createElement(
+        Field,
+        {
+          form: f,
+          name: "subject",
+          label: f.data.channel === "Email" ? "Subject" : "Headline",
+          required: true
+        }
+      ),
+      /* @__PURE__ */ React3.createElement(
+        Field,
+        {
+          form: f,
+          name: "body",
+          label: "Message",
+          type: "area",
+          required: true
+        }
+      ),
+      /* @__PURE__ */ React3.createElement(
+        "button",
+        {
+          className: "me-link",
+          type: "button",
+          onClick: () => {
+            if ((f.data.body || f.data.subject) && !confirm("Replace the subject and message?"))
+              return;
+            f.setData({
+              ...f.data,
+              ...f.data.channel === "Email" ? {
+                subject: "A suggestion for {company}",
+                body: "Hi {contact},\n\nCould we help with {need}? At {business}, we offer {offer}. Would it help if I sent a short plan for {company}?\n\nBest,\n{business}"
+              } : {
+                subject: "Ready to reach your goal?",
+                body: "{offer} from {business}. {advantage} Learn more today."
+              }
+            });
+          }
+        },
+        "Use a starter template"
+      ),
+      /* @__PURE__ */ React3.createElement("p", null, "Insert into ", target),
+      /* @__PURE__ */ React3.createElement("div", { className: "me-actions" }, variables.map((k) => /* @__PURE__ */ React3.createElement(
+        "button",
+        {
+          type: "button",
+          key: k,
+          className: "me-tag",
+          onClick: () => {
+            const el = document.querySelector(
+              '.me [name="' + target + '"]'
+            ), pos = el.selectionStart, text = f.data[target];
+            f.setData(
+              target,
+              text.slice(0, pos) + "{" + k + "}" + text.slice(el.selectionEnd)
+            );
+            requestAnimationFrame(() => {
+              el.focus();
+              el.setSelectionRange(
+                pos + k.length + 2,
+                pos + k.length + 2
+              );
+            });
+          }
+        },
+        "{" + k + "}"
+      )))
+    ), /* @__PURE__ */ React3.createElement("section", null, people.length > 0 && /* @__PURE__ */ React3.createElement(
+      "select",
+      {
+        "aria-label": "Preview recipient",
+        value: index,
+        onChange: (e) => select(e.target.value)
+      },
+      people.map((a, i) => /* @__PURE__ */ React3.createElement("option", { key: a.id, value: i }, a.company))
+    ), /* @__PURE__ */ React3.createElement(
+      Preview,
+      {
+        draft: f.data,
+        person: people[index] || people[0],
+        business
+      }
+    ))),
+    /* @__PURE__ */ React3.createElement(Button2, { type: "submit", disabled: f.processing }, f.processing ? "Saving\u2026" : "Save draft")
+  );
+}
+function Review({ draft, business, audience: all, live, canSend, cancel }) {
+  const audience = all.filter(
+    (a) => !draft.segment || a.segment === draft.segment
+  );
+  const f = useForm2({ ids: [], confirm: false, version: draft.version });
+  const [person, show] = useState(audience[0]);
+  const select = (ids) => f.setData({
+    ...f.data,
+    ids,
+    confirm: false,
+    reviews: Object.fromEntries(
+      audience.filter((a) => ids.includes(a.id)).map((a) => [a.id, a.review])
+    )
+  });
+  return /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement(
+    Header,
+    {
+      title: draft.title,
+      detail: "Only qualified prospects with confirmed consent appear here."
+    },
+    /* @__PURE__ */ React3.createElement(Button2, { variant: "outline", onClick: cancel }, "Back to campaigns")
+  ), !live && /* @__PURE__ */ React3.createElement("p", null, "Live sending is off. Configure SMTP and enable MARKETING_LIVE_SEND."), !canSend && /* @__PURE__ */ React3.createElement("p", null, "You need campaign launch permission to send."), /* @__PURE__ */ React3.createElement("div", { className: "me-grid" }, /* @__PURE__ */ React3.createElement("section", null, /* @__PURE__ */ React3.createElement("h2", null, f.data.ids.length, " of ", audience.length, " recipients selected"), /* @__PURE__ */ React3.createElement("p", null, "Segment \xB7 ", draft.segment || "All segments"), /* @__PURE__ */ React3.createElement("p", null, "Unsubscribed contacts and prospects marked Mismatch, No need or Budget unavailable are excluded."), audience.length ? /* @__PURE__ */ React3.createElement(
+    "button",
+    {
+      className: "me-link",
+      onClick: () => select(
+        f.data.ids.length ? [] : audience.slice(0, 500).map((a) => a.id)
+      )
+    },
+    f.data.ids.length ? "Clear selection" : "Select first " + Math.min(500, audience.length)
+  ) : /* @__PURE__ */ React3.createElement(Go, { to: "prospects" }, "Review prospects \u2192"), /* @__PURE__ */ React3.createElement("div", { className: "me-list" }, audience.map((a) => /* @__PURE__ */ React3.createElement("div", { className: "me-row", key: a.id }, /* @__PURE__ */ React3.createElement("label", null, /* @__PURE__ */ React3.createElement(
+    "input",
+    {
+      type: "checkbox",
+      checked: f.data.ids.includes(a.id),
+      onChange: (e) => {
+        show(a);
+        select(
+          e.target.checked ? [...f.data.ids, a.id] : f.data.ids.filter(
+            (id) => id !== a.id
+          )
+        );
+      }
+    }
+  ), a.company, /* @__PURE__ */ React3.createElement("p", null, a.email)), /* @__PURE__ */ React3.createElement(
+    "button",
+    {
+      className: "me-link",
+      onClick: () => show(a)
+    },
+    "Preview"
+  ))))), /* @__PURE__ */ React3.createElement("section", null, /* @__PURE__ */ React3.createElement(
+    Preview,
+    {
+      draft,
+      business,
+      person
+    }
+  ))), /* @__PURE__ */ React3.createElement(Errors, { form: f }), /* @__PURE__ */ React3.createElement("label", null, /* @__PURE__ */ React3.createElement(
+    "input",
+    {
+      type: "checkbox",
+      checked: f.data.confirm,
+      onChange: (e) => f.setData("confirm", e.target.checked)
+    }
+  ), " ", "I reviewed this message and the selected recipients."), /* @__PURE__ */ React3.createElement(
+    Button2,
+    {
+      disabled: !live || !canSend || !f.data.confirm || !f.data.ids.length || f.processing,
+      onClick: () => f.post(url("campaigns/" + draft.id + "/launch"), {
+        onSuccess: cancel
+      })
+    },
+    "Send to ",
+    f.data.ids.length,
+    " recipients"
+  ));
+}
+function Campaigns(props) {
+  const start = (channel) => ({ title: "", channel, subject: "", body: "" });
+  const [draft, set] = useState(
+    () => new URLSearchParams(location.search).get("new") === "Email" ? start("Email") : null
+  ), [review, launch] = useState(null);
+  if (review)
+    return /* @__PURE__ */ React3.createElement(Review, { ...props, draft: review, cancel: () => launch(null) });
+  if (draft)
+    return /* @__PURE__ */ React3.createElement(
+      Composer,
+      {
+        ...props,
+        draft,
+        cancel: () => {
+          set(null);
+          if (location.search.includes("new="))
+            router.get(url("campaigns"));
+        }
+      }
+    );
+  return /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement(
+    Header,
+    {
+      title: "Campaigns",
+      detail: "Personalize email and ad copy with your prospect research."
+    },
+    /* @__PURE__ */ React3.createElement(Button2, { onClick: () => set(start("Email")) }, /* @__PURE__ */ React3.createElement(Icon, { name: "plus" }), "New campaign")
+  ), !props.records.total && /* @__PURE__ */ React3.createElement("div", { className: "me-grid" }, ["Email", "Ad"].map((channel) => /* @__PURE__ */ React3.createElement("section", { key: channel }, /* @__PURE__ */ React3.createElement("div", { className: "me-heading" }, /* @__PURE__ */ React3.createElement("span", { className: "me-symbol" }, /* @__PURE__ */ React3.createElement(
+    Icon,
+    {
+      name: channel === "Ad" ? "target" : "mail"
+    }
+  ))), /* @__PURE__ */ React3.createElement("h2", null, channel === "Ad" ? "Ad copy" : "Email campaign"), /* @__PURE__ */ React3.createElement("p", null, channel === "Ad" ? "Write a headline and message, then copy them to your ad platform." : "Personalize a message and review opted-in recipients before sending."), /* @__PURE__ */ React3.createElement(
+    Button2,
+    {
+      variant: "outline",
+      onClick: () => set(start(channel))
+    },
+    channel === "Ad" ? "Write an ad" : "Draft an email",
+    /* @__PURE__ */ React3.createElement(Icon, { name: "arrow" })
+  )))), props.records.total > 0 && /* @__PURE__ */ React3.createElement("section", null, props.records.data.map((c) => /* @__PURE__ */ React3.createElement("div", { className: "me-row", key: c.id }, /* @__PURE__ */ React3.createElement("div", null, /* @__PURE__ */ React3.createElement("small", null, c.channel, " \xB7", " ", c.launched_at ? "Launched" : "Draft"), /* @__PURE__ */ React3.createElement("h2", null, c.title), /* @__PURE__ */ React3.createElement("small", null, [c.segment, c.objective].filter(Boolean).join(" \xB7 ")), /* @__PURE__ */ React3.createElement("p", null, c.subject), c.launched_at && /* @__PURE__ */ React3.createElement("details", null, /* @__PURE__ */ React3.createElement("summary", null, "View message"), /* @__PURE__ */ React3.createElement("pre", null, c.body))), /* @__PURE__ */ React3.createElement("div", { className: "me-actions" }, c.launched_at ? props.stats[c.id]?.map((s) => /* @__PURE__ */ React3.createElement("span", { className: "me-tag", key: s.status }, s.total, " ", s.status)) : /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement(
+    Button2,
+    {
+      variant: "outline",
+      onClick: () => set(c)
+    },
+    "Edit"
+  ), c.channel === "Email" && /* @__PURE__ */ React3.createElement(Button2, { onClick: () => launch(c) }, "Review & send"))), (c.channel === "Ad" || c.launched_at) && /* @__PURE__ */ React3.createElement(
+    Outcomes,
+    {
+      campaign: c,
+      business: props.business
+    }
+  ))), /* @__PURE__ */ React3.createElement(Pager, { records: props.records })));
+}
+function Workspace(props) {
+  const Page = {
+    overview: Overview,
+    reviews: Reviews,
+    business: Business,
+    discover: Discover,
+    prospects: Accounts,
+    competitors: Accounts,
+    campaigns: Campaigns
+  }[props.page];
+  return /* @__PURE__ */ React3.createElement("div", { className: "me" }, /* @__PURE__ */ React3.createElement(Head, { title: titles[props.page] }), /* @__PURE__ */ React3.createElement(Page, { key: props.page, ...props }));
+}
+registerPage("Marketing/Workspace", Workspace);

@@ -1,0 +1,172 @@
+<?php
+
+namespace App\Models;
+
+use App\Services\ProfileLinks;
+use App\Services\Strategy;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class MarketingReview extends Model
+{
+    protected $guarded = ['id'];
+
+    protected $hidden = ['pending_key'];
+
+    protected $casts = ['changes' => 'array', 'original' => 'array', 'approved' => 'array'];
+
+    public const KINDS = ['business', 'prospects', 'competitors', 'campaigns'];
+
+    public static function rulesFor(string $kind, ?Model $record = null): array
+    {
+        if ($kind === 'campaigns') {
+            return Campaign::draftRules();
+        }
+        if ($kind === 'business') {
+            return ['name' => 'required|string|max:150', 'offer' => 'required|string|max:2000', 'audience' => 'required|string|max:2000', 'advantage' => 'nullable|string|max:2000', 'proof' => 'nullable|string|max:2000', 'market' => 'nullable|string|max:2000'] + Strategy::rules($kind) + ProfileLinks::rules();
+        }
+        $unique = fn ($key) => Rule::unique('accounts', $key)->where('kind', $kind)->ignore($record?->getKey());
+        $fields = $kind === 'prospects' ? ['contact', 'condition', 'need', 'goal', 'strategy', 'channel'] : ['offer', 'strength', 'weakness', 'gap'];
+        $rules = ['company' => ['required', 'string', 'max:200', $unique('company')], 'evidence' => 'nullable|string|max:20000'] + array_fill_keys($fields, 'nullable|string|max:3000') + Strategy::rules($kind) + ProfileLinks::rules();
+        if ($kind === 'prospects') {
+            $rules += ['email' => ['nullable', 'email', 'max:254', $unique('email')], 'stage' => ['required', Rule::in(Account::STAGES)]];
+        }
+
+        return $rules;
+    }
+
+    public static function target(string $kind, ?int $id, bool $lock = false): ?Model
+    {
+        $query = match ($kind) {
+            'business' => Business::query(),
+            'campaigns' => Campaign::query(),
+            'prospects','competitors' => Account::where('kind', $kind)
+        };
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+        $record = $id ? $query->find($id) : ($kind === 'business' ? $query->first() : null);
+        if ($id && ! $record) {
+            throw ValidationException::withMessages(['record_id' => 'Record not found for this type.']);
+        }
+
+        return $record;
+    }
+
+    public static function fields(string $kind): array
+    {
+        return array_filter(array_keys(self::rulesFor($kind)), fn ($key) => ! str_contains($key, '.'));
+    }
+
+    public static function snapshot(string $kind, ?Model $record): array
+    {
+        return $record?->only(self::fields($kind)) ?? [];
+    }
+
+    public static function version(array $values): string
+    {
+        ksort($values);
+
+        return hash('sha256', json_encode($values, JSON_THROW_ON_ERROR));
+    }
+
+    private static function validateChanges(string $kind, ?Model $record, array $patch): array
+    {
+        if ($record instanceof Campaign && $record->launched_at) {
+            throw ValidationException::withMessages(['record_id' => 'Launched campaigns are locked.']);
+        }
+        $rules = self::rulesFor($kind, $record);
+        if (array_diff(array_keys($patch), self::fields($kind))) {
+            throw ValidationException::withMessages(['changes' => 'Unknown or protected field.']);
+        }
+        if (isset($patch['stage']) && ! in_array($patch['stage'], ['New', 'Researching', 'Qualified'], true) && $patch['stage'] !== $record?->stage) {
+            throw ValidationException::withMessages(['stage' => 'Only a person can mark a prospect contacted, won or archived.']);
+        }
+        foreach ($patch as $key => $value) {
+            if (is_string($value)) {
+                $patch[$key] = trim($value) === '' ? null : trim($value);
+            }
+        }
+        if (isset($patch['email']) && is_string($patch['email'])) {
+            $patch['email'] = strtolower($patch['email']);
+        }
+        if ($record instanceof Account && in_array($record->stage, ['Won', 'Archived']) && isset($patch['stage']) && $patch['stage'] !== $record->stage) {
+            throw ValidationException::withMessages(['stage' => 'A person must reopen closed prospects.']);
+        }
+        if (! $record && $kind === 'prospects') {
+            $patch += ['stage' => 'New'];
+        }
+        Validator::make($patch + self::snapshot($kind, $record), $rules)->validate();
+
+        return $patch;
+    }
+
+    public static function propose(string $kind, array $args): self
+    {
+        $record = self::target($kind, $args['record_id'] ?? null);
+        $base = self::snapshot($kind, $record);
+        if ($record && self::version($base) !== ($args['version'] ?? null)) {
+            throw ValidationException::withMessages(['version' => 'Read the current record with marketing_records and supply its version.']);
+        }
+        $changes = self::validateChanges($kind, $record, $args['changes']);
+        $changes = array_filter($changes, fn ($value, $key) => ($base[$key] ?? null) !== $value, ARRAY_FILTER_USE_BOTH);
+        if (! $changes) {
+            throw ValidationException::withMessages(['changes' => 'No changes to review.']);
+        }
+        $data = $changes + $base;
+        $label = $data['company'] ?? $data['title'] ?? $data['name'];
+        $key = hash('sha256', $kind.'|'.($record ? 'id:'.$record->id : ($kind === 'business' ? 'new' : mb_strtolower($label))));
+        $review = self::firstOrCreate(['pending_key' => $key], ['kind' => $kind, 'record_id' => $record?->id, 'subject' => $label, 'original' => $base, 'changes' => $changes, 'reason' => $args['reason'], 'agent' => request()->attributes->get('sunrice.api_token_name', 'Local MCP'), 'author_id' => auth()->id()]);
+        if (! $review->wasRecentlyCreated && $review->getAttribute('changes') != $changes) {
+            throw ValidationException::withMessages(['changes' => "Review #{$review->id} is still pending. Check marketing_reviews before proposing another change."]);
+        }
+
+        return $review->refresh();
+    }
+
+    public function decide(array $input): void
+    {
+        DB::transaction(function () use ($input) {
+            $review = self::lockForUpdate()->findOrFail($this->id);
+            if ($review->status !== 'pending') {
+                throw ValidationException::withMessages(['review' => 'Already reviewed.']);
+            }
+            if ($input['decision'] === 'approved') {
+                $target = self::target($review->kind, $review->record_id, true);
+                $original = $review->getAttribute('original');
+                // Proposals made before the link fields existed have no link snapshot.
+                if ($original && $review->kind !== 'campaigns') {
+                    $original += ['website' => null, 'links' => null];
+                }
+                if (self::version(self::snapshot($review->kind, $target)) !== self::version($original)) {
+                    throw ValidationException::withMessages(['review' => 'The record changed. Return this proposal for revision to avoid overwriting newer work.']);
+                }
+                $edits = $input['changes'] ?? [];
+                if (array_diff_key($edits, $review->getAttribute('changes'))) {
+                    throw ValidationException::withMessages(['changes' => 'Only proposed fields can be adjusted here.']);
+                }
+                $values = self::validateChanges($review->kind, $target, $edits + $review->getAttribute('changes'));
+                $target ??= match ($review->kind) {
+                    'business' => new Business,
+                    'campaigns' => new Campaign,
+                    default => new Account(['kind' => $review->kind])
+                };
+                if ($target instanceof Business) {
+                    $target->id = 1;
+                }
+                $target->fill($values);
+                if ($target instanceof Account && $target->isDirty('email')) {
+                    $target->consent = null;
+                    $target->consented_at = null;
+                }
+                $target->save();
+                $review->record_id = $target->id;
+                $review->approved = $values;
+            }
+            $review->fill(['reviewer_id' => auth()->id(), 'pending_key' => null, 'status' => $input['decision'], 'feedback' => $input['feedback'] ?? null])->save();
+        });
+    }
+}
