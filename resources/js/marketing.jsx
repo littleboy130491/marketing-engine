@@ -1,3 +1,4 @@
+import { AdditionalFields } from "./additional-fields.jsx";
 import { admin } from "./admin-runtime.js";
 import { ProfileLinks } from "./profile-links.jsx";
 import { Reviews } from "./reviews.jsx";
@@ -413,6 +414,11 @@ function Strategy({ form, kind }) {
                     );
                 },
             )}
+            <AdditionalFields
+                rows={form.data.additional_fields}
+                errors={form.errors}
+                onChange={(rows) => form.setData("additional_fields", rows)}
+            />
         </>
     );
 }

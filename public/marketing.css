@@ -763,3 +763,29 @@
         gap: 6px;
     }
 }
+.me-extra {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(160px, 1fr);
+    gap: 10px 16px;
+    align-items: end;
+    border-top: 1px solid var(--line);
+    margin-top: 14px;
+    padding: 14px 0;
+}
+.me-extra .me-actions {
+    margin: 0 0 8px;
+    font-size: 13px;
+}
+.me-extra button:hover {
+    color: #d34b46;
+}
+.me-saved-field {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    margin: 8px 0;
+}
+@container (max-width: 560px) {
+    .me-extra {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

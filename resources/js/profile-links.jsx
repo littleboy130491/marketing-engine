@@ -3,7 +3,7 @@ const {
     React,
     inertia: { usePage },
 } = admin;
-function OpenLink({ url, children }) {
+export function OpenLink({ url, children }) {
     try {
         const address = new URL(url);
         if (["http:", "https:"].includes(address.protocol))

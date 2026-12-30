@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\AdditionalFields;
 use App\Services\ProfileLinks;
 use App\Services\Strategy;
 use Illuminate\Database\Eloquent\Model;
@@ -26,11 +27,11 @@ class MarketingReview extends Model
             return Campaign::draftRules();
         }
         if ($kind === 'business') {
-            return ['name' => 'required|string|max:150', 'offer' => 'required|string|max:2000', 'audience' => 'required|string|max:2000', 'advantage' => 'nullable|string|max:2000', 'proof' => 'nullable|string|max:2000', 'market' => 'nullable|string|max:2000'] + Strategy::rules($kind) + ProfileLinks::rules();
+            return ['name' => 'required|string|max:150', 'offer' => 'required|string|max:2000', 'audience' => 'required|string|max:2000', 'advantage' => 'nullable|string|max:2000', 'proof' => 'nullable|string|max:2000', 'market' => 'nullable|string|max:2000'] + Strategy::rules($kind) + ProfileLinks::rules() + AdditionalFields::rules();
         }
         $unique = fn ($key) => Rule::unique('accounts', $key)->where('kind', $kind)->ignore($record?->getKey());
         $fields = $kind === 'prospects' ? ['contact', 'condition', 'need', 'goal', 'strategy', 'channel'] : ['offer', 'strength', 'weakness', 'gap'];
-        $rules = ['company' => ['required', 'string', 'max:200', $unique('company')], 'evidence' => 'nullable|string|max:20000'] + array_fill_keys($fields, 'nullable|string|max:3000') + Strategy::rules($kind) + ProfileLinks::rules();
+        $rules = ['company' => ['required', 'string', 'max:200', $unique('company')], 'evidence' => 'nullable|string|max:20000'] + array_fill_keys($fields, 'nullable|string|max:3000') + Strategy::rules($kind) + ProfileLinks::rules() + AdditionalFields::rules();
         if ($kind === 'prospects') {
             $rules += ['email' => ['nullable', 'email', 'max:254', $unique('email')], 'stage' => ['required', Rule::in(Account::STAGES)]];
         }
@@ -99,6 +100,13 @@ class MarketingReview extends Model
         if (! $record && $kind === 'prospects') {
             $patch += ['stage' => 'New'];
         }
+        if (is_array($patch['additional_fields'] ?? null)) {
+            foreach ($patch['additional_fields'] as $i => $row) {
+                if (is_array($row) && is_string($row['label'] ?? null)) {
+                    $patch['additional_fields'][$i]['label'] = trim($row['label']);
+                }
+            }
+        }
         Validator::make($patch + self::snapshot($kind, $record), $rules)->validate();
 
         return $patch;
@@ -137,7 +145,10 @@ class MarketingReview extends Model
             if ($input['decision'] === 'approved') {
                 $target = self::target($review->kind, $review->record_id, true);
                 $original = $review->getAttribute('original');
-                // Proposals made before the link fields existed have no link snapshot.
+                // Older proposals predate these nullable columns.
+                if ($original) {
+                    $original += ['additional_fields' => null];
+                }
                 if ($original && $review->kind !== 'campaigns') {
                     $original += ['website' => null, 'links' => null];
                 }

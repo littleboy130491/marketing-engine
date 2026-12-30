@@ -3,6 +3,7 @@
 namespace App\Mcp;
 
 use App\Models\MarketingReview;
+use App\Services\AdditionalFields;
 use App\Services\ProfileLinks;
 use App\Services\Strategy;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -15,9 +16,32 @@ abstract class ProposeRecord extends MarketingTool
 
     public function schema(JsonSchema $schema): array
     {
+        $guidance = [
+            'name' => 'Trading name of the business.',
+            'company' => 'Public company name, one organization per record.',
+            'offer' => 'What is sold, to whom and what the customer receives.',
+            'audience' => 'Describe buyer role, industry, company size and geography.',
+            'advantage' => 'Why a buyer would choose this offer over their current alternative.',
+            'proof' => 'Verifiable case studies, outcomes and sources. Include dates and units.',
+            'market' => 'Markets served and any geographic or language constraints.',
+            'contact' => 'Public contact name. Put job title in role and email in email.',
+            'email' => 'One valid email address. Never infer consent.',
+            'condition' => 'Current situation based on observable evidence.',
+            'need' => 'Specific problem, who experiences it and supporting evidence.',
+            'goal' => 'Desired outcome with timeframe and measurable target if known.',
+            'strategy' => 'Recommended approach, rationale and sequence of actions.',
+            'channel' => 'Recommended outreach channel and why it suits the buyer.',
+            'strength' => 'What the competitor does well and evidence of customer impact.',
+            'weakness' => 'Specific limitation and evidence. Mark uncertainty.',
+            'gap' => 'Unmet buyer need and how our offer could address it.',
+            'evidence' => 'Dated observations with source URLs, separate from assumptions.',
+            'title' => 'Internal campaign name identifying audience and experiment.',
+            'subject' => 'Single line email subject or ad headline, at most 250 characters.',
+            'body' => 'Plain text message with a clear action, at most 10000 characters. Only use placeholders from marketing_context.',
+        ];
         $fields = [];
         foreach (MarketingReview::fields(static::KIND) as $key) {
-            $fields[$key] = $schema->string()->description(str($key)->headline()->toString());
+            $fields[$key] = $schema->string()->description($guidance[$key] ?? str($key)->headline()->toString());
         }
         foreach (Strategy::GROUPS[static::KIND] as $group) {
             foreach ($group as $key => $spec) {
@@ -28,28 +52,40 @@ abstract class ProposeRecord extends MarketingTool
                     in_array($type, ['rate', 'money', 'positive']) => $schema->number(),
                     default => $schema->string()
                 };
-                $fields[$key]->description($spec[0].($type === 'date' ? ' (YYYY-MM-DD)' : ''));
+                $format = match ($type) {
+                    'date' => 'YYYY-MM-DD. Pair with next_action.',
+                    'currency' => 'Three-letter currency code.',
+                    'rate' => 'Percentage from 0.01 to 100, e.g. 20 for 20%.',
+                    'integer' => 'Nonnegative whole number.',
+                    'count' => 'Positive whole number.',
+                    'money' => 'Nonnegative amount in business currency without symbols.',
+                    'positive' => 'Positive amount in business currency without symbols.',
+                    'url' => 'Full HTTP or HTTPS URL.',
+                    default => '',
+                };
+                $fields[$key]->description(implode(' ', array_filter([$spec[0], $format, $spec[1]])));
             }
         }
+        $fields['additional_fields'] = AdditionalFields::schema($schema);
         if (static::KIND !== 'campaigns') {
-            $fields['website'] = $schema->string()->description('Primary website URL.');
+            $fields['website'] = $schema->string()->description('Primary public HTTP or HTTPS website URL. Put other sites in links.');
             $fields['links'] = $schema->array()->max(ProfileLinks::LIMIT)->items($schema->object([
                 'type' => $schema->string()->enum(ProfileLinks::TYPES)->required(),
                 'url' => $schema->string()->description('Unique public HTTP or HTTPS address')->required(),
-                'label' => $schema->string()->description('Optional brand, location or purpose'),
+                'label' => $schema->string()->max(100)->description('Optional short plain-text label describing the purpose, brand or location, e.g. Direct booking portal or Jakarta branch. Omit when the type is enough.'),
             ])->withoutAdditionalProperties())->description('Additional websites and social or business profiles. Replaces the entire list. Read current links first and preserve unrelated entries.');
         }
         if (static::KIND === 'prospects') {
             $fields['stage'] = $schema->string()->enum(['New', 'Researching', 'Qualified']);
         }
         if (static::KIND === 'campaigns') {
-            $fields['channel'] = $schema->string()->enum(['Email', 'Ad']);
+            $fields['channel'] = $schema->string()->enum(['Email', 'Ad'])->description('Delivery format of the draft.');
         }
 
         return [
             'record_id' => $schema->integer()->description('Existing ID for an update. Omit to create.'),
             'version' => $schema->string()->description('Required for updates. From marketing_records.'),
-            'reason' => $schema->string()->description('Explain the recommendation, evidence, source URLs and uncertainties.')->required(),
+            'reason' => $schema->string()->description('Plain text, up to 4000 characters. State the intended outcome, why this change helps, dated evidence with source URLs, and any uncertainty.')->required(),
             'changes' => $schema->object($fields)->withoutAdditionalProperties()->required(),
         ];
     }

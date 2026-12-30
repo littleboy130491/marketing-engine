@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\AdditionalFields;
 use App\Services\Strategy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -11,13 +12,13 @@ class Campaign extends Model
 {
     protected $guarded = ['id'];
 
-    protected $casts = ['outcomes' => 'array'];
+    protected $casts = ['additional_fields' => 'array', 'outcomes' => 'array'];
 
     protected $appends = ['version'];
 
     public function getVersionAttribute(): string
     {
-        return hash('sha256', json_encode($this->only(['title', 'subject', 'channel', 'body', ...array_keys(Strategy::rules('campaigns'))])));
+        return hash('sha256', json_encode($this->only(['title', 'subject', 'channel', 'body', 'additional_fields', ...array_keys(Strategy::rules('campaigns'))])));
     }
 
     const VARIABLES = ['company', 'contact', 'need', 'goal', 'business', 'offer', 'advantage', 'entry_offer', 'promise', 'cta', 'destination'];
@@ -31,7 +32,7 @@ class Campaign extends Model
             }
         };
 
-        return ['title' => 'required|string|max:150', 'channel' => 'required|in:Email,Ad', 'subject' => ['bail', 'required', 'string', 'max:250', 'not_regex:/[\r\n]/', $placeholders], 'body' => ['bail', 'required', 'string', 'max:10000', $placeholders]] + Strategy::rules('campaigns');
+        return ['title' => 'required|string|max:150', 'channel' => 'required|in:Email,Ad', 'subject' => ['bail', 'required', 'string', 'max:250', 'not_regex:/[\r\n]/', $placeholders], 'body' => ['bail', 'required', 'string', 'max:10000', $placeholders]] + Strategy::rules('campaigns') + AdditionalFields::rules();
     }
 
     public function deliveries(): HasMany

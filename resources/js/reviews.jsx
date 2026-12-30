@@ -1,3 +1,4 @@
+import { AdditionalFields, SavedFields } from "./additional-fields.jsx";
 import { admin } from "./admin-runtime.js";
 import { ProfileLinks, SavedLinks } from "./profile-links.jsx";
 const {
@@ -49,44 +50,57 @@ function Proposal({ item, fields }) {
                         </p>
                     )}
                 {Object.entries(item.changes).map(([key, proposed]) => {
-                    if (key === "links")
+                    if (key === "links" || key === "additional_fields") {
+                        const saved = (rows) =>
+                            key === "links" ? (
+                                <SavedLinks links={rows} />
+                            ) : (
+                                <SavedFields rows={rows} />
+                            );
+                        const props = {
+                            errors: form.errors,
+                            onChange: (rows) =>
+                                form.setData("changes", {
+                                    ...form.data.changes,
+                                    [key]: rows,
+                                }),
+                        };
                         return (
                             <div key={key} className="me-change">
-                                {item.original.links?.length > 0 && (
+                                {item.original[key]?.length > 0 && (
                                     <>
                                         <small>Previous</small>
-                                        <SavedLinks
-                                            links={item.original.links}
-                                        />
+                                        {saved(item.original[key])}
                                     </>
                                 )}
                                 {pending ? (
-                                    <ProfileLinks
-                                        links={form.data.changes.links}
-                                        errors={form.errors}
-                                        onChange={(links) =>
-                                            form.setData("changes", {
-                                                ...form.data.changes,
-                                                links,
-                                            })
-                                        }
-                                    />
+                                    key === "links" ? (
+                                        <ProfileLinks
+                                            links={form.data.changes[key]}
+                                            {...props}
+                                        />
+                                    ) : (
+                                        <AdditionalFields
+                                            rows={form.data.changes[key]}
+                                            {...props}
+                                        />
+                                    )
                                 ) : (
                                     <>
+                                        <b>{humanize(key)}</b>
                                         <small>Proposed</small>
-                                        <SavedLinks links={proposed} />
+                                        {saved(proposed)}
                                         {item.approved && (
                                             <>
                                                 <small>Approved</small>
-                                                <SavedLinks
-                                                    links={item.approved.links}
-                                                />
+                                                {saved(item.approved[key])}
                                             </>
                                         )}
                                     </>
                                 )}
                             </div>
                         );
+                    }
                     const [label, example, type] = specs[key] || [
                         humanize(key),
                     ];

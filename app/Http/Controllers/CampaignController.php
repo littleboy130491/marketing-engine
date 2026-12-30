@@ -17,6 +17,10 @@ class CampaignController extends Controller
     {
         $data = $request->validate(Campaign::draftRules());
         if ($campaign) {
+            // Query updates bypass Eloquent's JSON casts.
+            if (isset($data['additional_fields'])) {
+                $data['additional_fields'] = json_encode($data['additional_fields'], JSON_THROW_ON_ERROR);
+            }
             if (! Campaign::whereKey($campaign)->whereNull('launched_at')->update($data)) {
                 return back()->withErrors(['title' => 'This campaign has already launched.']);
             }

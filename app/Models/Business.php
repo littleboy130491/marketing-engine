@@ -8,5 +8,5 @@ class Business extends Model
 {
     protected $guarded = ['id'];
 
-    protected $casts = ['links' => 'array'];
+    protected $casts = ['additional_fields' => 'array', 'links' => 'array'];
 }

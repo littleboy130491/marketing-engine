@@ -37,3 +37,7 @@ The marketing bundle is included. After editing resources/js/marketing.jsx, run 
 ## Websites and profiles
 
 Use **Primary website** for the main company site. **Websites & profiles** accepts up to 50 additional links per business, prospect or competitor. You can add several profiles on the same platform. Label branches, regional sites or brands to distinguish them. Use full HTTP or HTTPS URLs.
+
+## Additional fields
+
+Use **+ Add field** in a business profile, prospect, competitor or campaign draft to record details such as a booking platform, seasonal pattern or research hypothesis. Give each field a unique name and a value. Select the evidence type and add a source URL when available. Reviewers can edit or remove proposed rows before approval. These fields provide context only and do not change consent or audience eligibility.

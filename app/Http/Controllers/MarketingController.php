@@ -7,6 +7,7 @@ use App\Models\Business;
 use App\Models\Campaign;
 use App\Models\Delivery;
 use App\Models\MarketingReview;
+use App\Services\AdditionalFields;
 use App\Services\CompanyDiscovery;
 use App\Services\ProfileLinks;
 use App\Services\Strategy;
@@ -20,7 +21,7 @@ class MarketingController extends Controller
     public function index(Request $request, string $page)
     {
         $business = Business::first();
-        $props = ['page' => $page, 'business' => $business, 'stages' => Account::STAGES, 'strategyFields' => Strategy::GROUPS, 'linkTypes' => ProfileLinks::TYPES, 'linkLimit' => ProfileLinks::LIMIT];
+        $props = ['page' => $page, 'business' => $business, 'stages' => Account::STAGES, 'strategyFields' => Strategy::GROUPS, 'linkTypes' => ProfileLinks::TYPES, 'linkLimit' => ProfileLinks::LIMIT, 'additionalTypes' => AdditionalFields::TYPES, 'additionalLimit' => AdditionalFields::LIMIT];
         $prospects = Account::where('kind', 'prospects');
         if (in_array($page, ['overview', 'reviews'])) {
             $props['pendingReviews'] = MarketingReview::whereStatus('pending')->count();

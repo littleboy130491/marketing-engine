@@ -118,6 +118,67 @@ class MarketingMcpTest extends TestCase
         $this->assertDatabaseCount('deliveries', 0);
     }
 
+    public function test_agents_receive_format_guidance_and_reviewers_can_refine_extra_fields(): void
+    {
+        $tools = collect($this->rpc('tools/list')->json('result.tools'))->keyBy('name');
+        foreach (['business', 'competitor', 'prospect', 'campaign'] as $kind) {
+            $schema = $tools['propose_'.$kind]['inputSchema']['properties']['changes']['properties'];
+            $this->assertSame(['label', 'value'], $schema['additional_fields']['items']['required']);
+            $this->assertSame(25, $schema['additional_fields']['maxItems']);
+            if ($kind !== 'campaign') {
+                $this->assertStringContainsString('Direct booking portal', $schema['links']['items']['properties']['label']['description']);
+            }
+        }
+
+        $rows = [
+            ['label' => 'Booking engine', 'value' => 'Cloudbeds', 'type' => 'Observation', 'source_url' => 'https://example.org/book'],
+            ['label' => 'Peak season', 'value' => 'June to August', 'type' => 'Hypothesis'],
+        ];
+        $id = $this->tool('propose_prospect', ['reason' => 'Booking flow', 'changes' => ['company' => 'Inn', 'additional_fields' => $rows]])['review_id'];
+        $this->assertDatabaseCount('accounts', 0);
+        $rows[1]['value'] = 'July to August';
+        $this->decide($id, ['decision' => 'approved', 'changes' => ['additional_fields' => $rows]])->assertSessionHasNoErrors();
+        $record = $this->tool('marketing_records', ['kind' => 'prospects', 'record_id' => Account::sole()->id]);
+        $this->assertSame($rows, $record['fields']['additional_fields']);
+        $this->assertNull(Account::sole()->consented_at);
+        $id = $this->tool('propose_prospect', ['record_id' => $record['id'], 'version' => $record['version'], 'reason' => 'Update', 'changes' => ['goal' => 'Increase bookings']])['review_id'];
+        Account::sole()->update(['additional_fields' => []]);
+        $this->decide($id, ['decision' => 'approved'])->assertSessionHasErrors('review');
+    }
+
+    public function test_invalid_extra_rows_are_rejected(): void
+    {
+        $row = ['label' => 'Booking engine', 'value' => 'Cloudbeds'];
+        foreach ([
+            [$row, ['label' => ' booking ENGINE ', 'value' => 'Other']],
+            [['label' => 'Empty']],
+            [$row + ['source_url' => 'javascript:alert(1)']],
+            [$row + ['consented_at' => '2026-01-01']],
+            [$row + ['type' => 'Unsupported']],
+        ] as $invalid) {
+            $this->tool('propose_competitor', ['reason' => 'Review', 'changes' => ['company' => 'Hotel', 'additional_fields' => $invalid]], true);
+        }
+        $this->assertDatabaseCount('marketing_reviews', 0);
+    }
+
+    public function test_human_can_save_update_and_clear_extra_fields(): void
+    {
+        $this->actingAs($this->human);
+        $rows = [['label' => 'Season', 'value' => 'Winter']];
+        $business = ['name' => 'Studio', 'audience' => 'Hotels', 'offer' => 'Design'];
+        $this->post('/admin/marketing/business', $business + ['additional_fields' => $rows])->assertSessionHasNoErrors();
+        $this->post('/admin/marketing/business', $business)->assertSessionHasNoErrors();
+        $this->assertSame($rows, Business::sole()->additional_fields);
+        $draft = ['channel' => 'Ad', 'title' => 'Pilot', 'subject' => 'Subject', 'body' => 'Body'];
+        $this->post('/admin/marketing/campaigns', $draft + ['additional_fields' => $rows])->assertSessionHasNoErrors();
+        $path = '/admin/marketing/campaigns/'.Campaign::sole()->id;
+        $rows[0]['value'] = 'Spring';
+        $this->post($path, $draft + ['additional_fields' => $rows])->assertSessionHasNoErrors();
+        $this->assertSame($rows, Campaign::sole()->additional_fields);
+        $this->post($path, $draft + ['additional_fields' => []])->assertSessionHasNoErrors();
+        $this->assertSame([], Campaign::sole()->additional_fields);
+    }
+
     public function test_review_and_read_multiple_links()
     {
         $links = [['type' => 'Website', 'url' => 'https://shop.example.org'], ['type' => 'Google Business Profile', 'url' => 'https://maps.google.com/?q=Hotel', 'label' => 'Hotel']];
