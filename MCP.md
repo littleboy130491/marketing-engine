@@ -56,7 +56,7 @@ Clients without prompt support can ask the agent to follow these steps directly.
 | marketing_context | Approved business profile, providers, variables, accounts, insights in use, content ideas and drafts |
 | marketing_records | List or read business, prospects, competitors, campaigns, insights and content_ideas with update versions |
 | research_companies | Public search or page extraction through Firecrawl or Tavily, up to ten calls per minute per user |
-| marketing_performance | Search Console, Analytics and Google Ads figures by period, with comparisons and trends |
+| marketing_performance | Search Console, Analytics, Google Ads, Meta Ads, Instagram and Facebook figures by period, with comparisons, trends and posts |
 | marketing_analysis | Pipeline, missing qualification evidence, due actions, economics and campaign performance |
 | propose_business | Positioning, ideal customer, exclusions, buying criteria and acquisition plan |
 | propose_prospect | Contact details, evidence, qualification, strategy and dated next action |
@@ -144,6 +144,32 @@ Use **gather_insights** to research a business question. Use **content_ideation*
 7. For either kind, update by supplying the saved `record_id`, its latest `version`, only the changed fields and a `reason`. To archive a saved idea, propose `{"status":"Archived"}` in changes. Report the review IDs to the human.
 
 Review status and editorial status are independent. New insights default to Active and new ideas to Backlog. Dates use YYYY-MM-DD. Use at most 250 characters per short text field and 3,000 per long text field. Use `additional_fields` for context such as research methodology, sample size, suggested visuals or production constraints.
+
+### Measured figures
+
+`marketing_performance` reads daily figures. Call it without arguments first: it lists what is connected and which days are covered.
+
+| source | report |
+| --- | --- |
+| search_console | total, query, page |
+| analytics | total, source, landing, event |
+| google_ads | total, campaign, search_term, keyword, conversion |
+| meta_ads | total, campaign, ad, result, action |
+| instagram, facebook | total, post |
+
+```json
+{"source": "meta_ads", "report": "campaign", "from": "2026-11-01", "to": "2026-11-30", "metric": "conversions", "order": "falling"}
+```
+
+Rules for using them:
+
+- Name the source and the period with every number. Read the `notes` in the answer.
+- Clicks, sessions, conversions, views and followers are not customers or revenue.
+- `conversions` of meta_ads are the Results of Ads Manager. Compare campaigns with the same goal only.
+- Conversions of the last two weeks are incomplete. Don't conclude a drop from them.
+- Posts have their figures so far. Compare posts of a similar age.
+- A missing day or `null` is unknown, not zero.
+- When a figure confirms or contradicts a saved insight, propose the update.
 
 ### How long an insight holds
 

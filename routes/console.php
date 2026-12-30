@@ -1,7 +1,7 @@
 <?php
 
-use App\Jobs\SyncGoogleSource;
-use App\Models\GoogleSource;
+use App\Jobs\SyncPerformanceSource;
+use App\Models\PerformanceSource;
 use App\Models\User;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Str;
 
 // 05:00 in Jakarta. Days that are not over in the property's own timezone are left for the next run.
-Schedule::call(fn () => GoogleSource::active()->pluck('id')->each(fn (int $id) => SyncGoogleSource::dispatch($id)))->dailyAt('22:00')->name('marketing:google-sync');
+Schedule::call(fn () => PerformanceSource::active()->pluck('id')->each(fn (int $id) => SyncPerformanceSource::dispatch($id)))->dailyAt('22:00')->name('marketing:performance-sync');
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());

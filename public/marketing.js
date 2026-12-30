@@ -573,7 +573,8 @@ var {
   ui: { Button: Button2 }
 } = admin;
 var { useState } = React4;
-var google = (path) => adminUrl3("marketing/google/" + path);
+var to = (path) => adminUrl3("marketing/" + path);
+var NAMES = { google: "Google", meta: "Meta" };
 var number = (value) => Number(value ?? 0).toLocaleString();
 var day2 = (date) => (/* @__PURE__ */ new Date(date + "T00:00")).toLocaleDateString(void 0, {
   day: "numeric",
@@ -592,7 +593,27 @@ var FIGURES = {
   average_position: "Average position",
   sessions: "Sessions",
   engaged_percent: "Engaged sessions",
-  key_events: "Key events"
+  key_events: "Key events",
+  views: "Views",
+  interactions: "Interactions",
+  profile_views: "Profile visits",
+  average_daily_reach: "Reach per day",
+  followers: "Followers"
+};
+var NAMED = {
+  meta_ads: {
+    clicks: "Link clicks",
+    conversions: "Results",
+    cost_per_conversion: "Cost per result"
+  },
+  instagram: { clicks: "Website clicks" },
+  facebook: { profile_views: "Page visits" }
+};
+var HINTS = {
+  google_ads: "Conversions still come in for clicks of the last weeks.",
+  meta_ads: "A result is what the campaign aims for, such as a chat, a lead or a click. Results still come in for the last weeks.",
+  instagram: "Includes paid views of boosted posts.",
+  facebook: "Includes paid views of boosted posts and ads."
 };
 var show = (key, value, currency) => {
   if (value === null || value === void 0) return "\u2013";
@@ -625,20 +646,24 @@ function Change({ name, now, before }) {
     "%"
   );
 }
+function Posts({ posts }) {
+  if (!posts.length) return /* @__PURE__ */ React4.createElement("p", null, "No posts found in the last 14 months.");
+  return /* @__PURE__ */ React4.createElement("ol", { className: "me-ranking me-posts" }, posts.map((post) => /* @__PURE__ */ React4.createElement("li", { key: post.id }, /* @__PURE__ */ React4.createElement("span", null, /^https:/.test(post.url ?? "") ? /* @__PURE__ */ React4.createElement("a", { href: post.url, target: "_blank", rel: "noreferrer" }, post.text || "Post without text") : post.text || "Post without text", /* @__PURE__ */ React4.createElement("small", null, day2(post.published_at.slice(0, 10)), " \xB7", " ", (post.type ?? "post").replace(/_/g, " "), post.interactions !== null && " \xB7 " + number(post.interactions) + " interactions")), /* @__PURE__ */ React4.createElement("b", null, show("views", post.views)), /* @__PURE__ */ React4.createElement("small", null, "views"))));
+}
 function Source({ source, title }) {
-  const { totals, lists = [] } = source;
+  const { totals, lists = [], posts } = source;
   const [tab, setTab] = useState(0);
   const list = lists[tab];
   const key = list?.metric;
   const money = source.currency;
-  return /* @__PURE__ */ React4.createElement("section", { className: "me-source" }, /* @__PURE__ */ React4.createElement("div", { className: "me-heading" }, /* @__PURE__ */ React4.createElement("div", null, /* @__PURE__ */ React4.createElement("h2", null, title), /* @__PURE__ */ React4.createElement("small", null, source.name)), source.data_to && /* @__PURE__ */ React4.createElement("small", null, "Data until ", day2(source.data_to))), source.error && /* @__PURE__ */ React4.createElement("div", { role: "alert" }, source.error), !totals && !source.error && /* @__PURE__ */ React4.createElement("p", null, "The first figures are on their way. Reload in a minute."), totals && /* @__PURE__ */ React4.createElement(React4.Fragment, null, /* @__PURE__ */ React4.createElement("dl", { className: "me-figures" }, Object.entries(totals.current).map(([name, value]) => /* @__PURE__ */ React4.createElement("div", { key: name }, /* @__PURE__ */ React4.createElement("dt", null, FIGURES[name]), /* @__PURE__ */ React4.createElement("dd", null, show(name, value, money), " ", /* @__PURE__ */ React4.createElement(
+  return /* @__PURE__ */ React4.createElement("section", { className: "me-source" }, /* @__PURE__ */ React4.createElement("div", { className: "me-heading" }, /* @__PURE__ */ React4.createElement("div", null, /* @__PURE__ */ React4.createElement("h2", null, title), /* @__PURE__ */ React4.createElement("small", null, source.name)), source.data_to && /* @__PURE__ */ React4.createElement("small", null, "Data until ", day2(source.data_to))), source.error && /* @__PURE__ */ React4.createElement("div", { role: "alert" }, source.error), !totals && !source.error && /* @__PURE__ */ React4.createElement("p", null, "The first figures are on their way. Reload in a minute."), totals && /* @__PURE__ */ React4.createElement(React4.Fragment, null, /* @__PURE__ */ React4.createElement("dl", { className: "me-figures" }, Object.entries(totals.current).map(([name, value]) => /* @__PURE__ */ React4.createElement("div", { key: name }, /* @__PURE__ */ React4.createElement("dt", null, NAMED[source.service]?.[name] ?? FIGURES[name]), /* @__PURE__ */ React4.createElement("dd", null, show(name, value, money), " ", /* @__PURE__ */ React4.createElement(
     Change,
     {
       name,
       now: value,
       before: totals.previous?.[name]
     }
-  ))))), /* @__PURE__ */ React4.createElement("small", null, span(source.period), source.before && ", compared with " + span(source.before)), /* @__PURE__ */ React4.createElement("div", { className: "me-actions me-source-tabs" }, lists.map(({ title: title2 }, i) => /* @__PURE__ */ React4.createElement(
+  ))))), /* @__PURE__ */ React4.createElement("small", null, span(source.period), source.before && ", compared with " + span(source.before)), HINTS[source.service] && /* @__PURE__ */ React4.createElement("small", { className: "me-hint" }, HINTS[source.service]), posts && /* @__PURE__ */ React4.createElement(React4.Fragment, null, /* @__PURE__ */ React4.createElement("h3", null, "Latest posts"), /* @__PURE__ */ React4.createElement(Posts, { posts })), lists.length > 0 && /* @__PURE__ */ React4.createElement("div", { className: "me-actions me-source-tabs" }, lists.map(({ title: title2 }, i) => /* @__PURE__ */ React4.createElement(
     "button",
     {
       key: title2,
@@ -648,9 +673,9 @@ function Source({ source, title }) {
       onClick: () => setTab(i)
     },
     title2
-  ))), source.service === "google_ads" && /* @__PURE__ */ React4.createElement("small", null, "Conversions still come in for clicks of the last weeks."), list.rows.length ? /* @__PURE__ */ React4.createElement("ol", { className: "me-ranking" }, list.rows.map((row) => /* @__PURE__ */ React4.createElement("li", { key: row.label }, /* @__PURE__ */ React4.createElement("span", { title: row.label }, row.label || "(not set)", key === "cost" && /* @__PURE__ */ React4.createElement("small", null, number(row.current.clicks), " ", "clicks \xB7", " ", number(
+  ))), !list ? null : list.rows.length ? /* @__PURE__ */ React4.createElement("ol", { className: "me-ranking" }, list.rows.map((row) => /* @__PURE__ */ React4.createElement("li", { key: row.label }, /* @__PURE__ */ React4.createElement("span", { title: row.label }, row.label || "(not set)", key === "cost" && /* @__PURE__ */ React4.createElement("small", null, number(row.current.clicks), " ", "clicks \xB7", " ", number(
     row.current.conversions
-  ), " ", "conversions")), /* @__PURE__ */ React4.createElement("b", null, show(key, row.current[key], money)), /* @__PURE__ */ React4.createElement(
+  ), " ", source.service === "meta_ads" ? "results" : "conversions")), /* @__PURE__ */ React4.createElement("b", null, show(key, row.current[key], money)), /* @__PURE__ */ React4.createElement(
     Change,
     {
       name: key,
@@ -659,7 +684,7 @@ function Source({ source, title }) {
     }
   )))) : /* @__PURE__ */ React4.createElement("p", null, "Nothing recorded in this period.")));
 }
-function Choose({ options, sources, services, cancel }) {
+function Choose({ provider, options, sources, services, cancel }) {
   const current = (service) => sources.find((s) => s.service === service)?.external_id;
   const only = (service) => options[service].length === 1 ? options[service][0].id : "";
   const form = useForm2(
@@ -670,12 +695,12 @@ function Choose({ options, sources, services, cancel }) {
       ])
     )
   );
-  return /* @__PURE__ */ React4.createElement("section", null, /* @__PURE__ */ React4.createElement("h2", null, "Choose what to follow"), /* @__PURE__ */ React4.createElement("p", null, "One of each. The last 14 months are read once, then every morning."), options.errors.map((error) => /* @__PURE__ */ React4.createElement("div", { role: "alert", key: error }, error)), /* @__PURE__ */ React4.createElement(
+  return /* @__PURE__ */ React4.createElement("section", null, /* @__PURE__ */ React4.createElement("h2", null, "Choose what to follow from ", NAMES[provider]), /* @__PURE__ */ React4.createElement("p", null, "One of each. The last 14 months are read once, then every morning."), options.errors.map((error) => /* @__PURE__ */ React4.createElement("div", { role: "alert", key: error }, error)), /* @__PURE__ */ React4.createElement(
     "form",
     {
       onSubmit: (e) => {
         e.preventDefault();
-        form.post(google("choose"));
+        form.post(to("performance/" + provider + "/choose"));
       }
     },
     /* @__PURE__ */ React4.createElement("div", { className: "me-grid" }, Object.entries(services).map(([service, label]) => /* @__PURE__ */ React4.createElement("label", { key: service }, label, /* @__PURE__ */ React4.createElement(
@@ -688,13 +713,21 @@ function Choose({ options, sources, services, cancel }) {
       /* @__PURE__ */ React4.createElement("option", { value: "" }, options[service].length ? "Do not follow" : "Nothing found for this account"),
       options[service].map((o) => /* @__PURE__ */ React4.createElement("option", { key: o.id, value: o.id }, o.name))
     ), form.errors[service] && /* @__PURE__ */ React4.createElement("small", { className: "me-error" }, form.errors[service])))),
-    /* @__PURE__ */ React4.createElement("div", { className: "me-actions" }, /* @__PURE__ */ React4.createElement(Button2, { type: "submit", disabled: form.processing }, form.processing ? "Saving\u2026" : "Save and sync"), cancel && /* @__PURE__ */ React4.createElement(Button2, { type: "button", variant: "outline", onClick: cancel }, "Cancel"))
+    /* @__PURE__ */ React4.createElement("div", { className: "me-actions" }, /* @__PURE__ */ React4.createElement(Button2, { type: "submit", disabled: form.processing }, form.processing ? "Saving\u2026" : "Save and sync"), cancel && /* @__PURE__ */ React4.createElement(
+      Button2,
+      {
+        type: "button",
+        variant: "outline",
+        onClick: cancel
+      },
+      "Cancel"
+    ))
   ));
 }
 function Connect({ oauthReady, serviceAccountReady, redirectUri, again }) {
   const [busy, setBusy] = useState(false);
   const post = (path) => router2.post(
-    google(path),
+    to("google/" + path),
     {},
     { onStart: () => setBusy(true), onFinish: () => setBusy(false) }
   );
@@ -708,7 +741,59 @@ function Connect({ oauthReady, serviceAccountReady, redirectUri, again }) {
     "Use this server's service account"
   )), !oauthReady && !again && /* @__PURE__ */ React4.createElement("div", { className: "me-setup" }, /* @__PURE__ */ React4.createElement("b", null, "To sign in with a Google account"), /* @__PURE__ */ React4.createElement("p", null, "Create an OAuth client of type Web application in Google Cloud with this redirect address, then put its client ID and secret on the server."), /* @__PURE__ */ React4.createElement("pre", null, redirectUri)));
 }
-function Disconnect() {
+function ConnectMeta({ again }) {
+  const form = useForm2({ token: "" });
+  return /* @__PURE__ */ React4.createElement(
+    "form",
+    {
+      className: "me-token",
+      onSubmit: (e) => {
+        e.preventDefault();
+        form.post(to("meta/connect"), {
+          onSuccess: () => form.reset()
+        });
+      }
+    },
+    /* @__PURE__ */ React4.createElement("label", null, again ? "New access token" : "Access token", /* @__PURE__ */ React4.createElement(
+      "input",
+      {
+        type: "password",
+        name: "token",
+        autoComplete: "off",
+        required: true,
+        value: form.data.token,
+        onChange: (e) => form.setData("token", e.target.value)
+      }
+    ), form.errors.token && /* @__PURE__ */ React4.createElement("small", { className: "me-error" }, form.errors.token)),
+    /* @__PURE__ */ React4.createElement(Button2, { type: "submit", disabled: form.processing }, form.processing ? "Checking\u2026" : "Connect Meta"),
+    /* @__PURE__ */ React4.createElement("details", { open: !again }, /* @__PURE__ */ React4.createElement("summary", null, "How to get a token"), /* @__PURE__ */ React4.createElement("ol", null, /* @__PURE__ */ React4.createElement("li", null, "Make sure the Instagram account is a Business or Creator account and linked to your Facebook Page."), /* @__PURE__ */ React4.createElement("li", null, "On", " ", /* @__PURE__ */ React4.createElement(
+      "a",
+      {
+        href: "https://developers.facebook.com/apps",
+        target: "_blank",
+        rel: "noreferrer"
+      },
+      "Meta for Developers"
+    ), ", create an app in your business portfolio with these use cases: Measure ad performance data with Marketing API, Manage everything on your Page, Manage messaging & content on Instagram."), /* @__PURE__ */ React4.createElement("li", null, "In", " ", /* @__PURE__ */ React4.createElement(
+      "a",
+      {
+        href: "https://business.facebook.com/settings",
+        target: "_blank",
+        rel: "noreferrer"
+      },
+      "Business settings"
+    ), " ", "\u2192 System users, add a system user with the Employee role. Assign the app, the ad account and the Page to it, with access to view performance."), /* @__PURE__ */ React4.createElement("li", null, "Generate a token for that app and tick these permissions:", /* @__PURE__ */ React4.createElement("pre", null, "ads_read\npages_show_list\npages_read_engagement\nread_insights\ninstagram_basic\ninstagram_manage_insights"))), /* @__PURE__ */ React4.createElement("p", null, "The token is stored encrypted and not shown again. This app only reads."))
+  );
+}
+function Connection({ provider, connection, choosing, onChoose, children }) {
+  const soon = connection.expires_on && new Date(connection.expires_on) - Date.now() < 14 * 864e5;
+  return /* @__PURE__ */ React4.createElement("section", null, /* @__PURE__ */ React4.createElement("h2", null, NAMES[provider], " connection"), /* @__PURE__ */ React4.createElement("p", null, {
+    service_account: "Service account: ",
+    oauth: "Google account: ",
+    token: "System user: "
+  }[connection.type] ?? "", connection.email, connection.expires_on && ". The token works until " + day2(connection.expires_on.slice(0, 10)) + "."), connection.missing && /* @__PURE__ */ React4.createElement("p", { className: "me-error" }, "Permissions the token lacks: ", connection.missing, ". Without them some figures stay empty."), soon && !connection.error && /* @__PURE__ */ React4.createElement("div", { role: "alert" }, "This token expires soon. Paste a new one to keep the daily sync going."), (soon || connection.missing) && !connection.error && children, /* @__PURE__ */ React4.createElement("div", { className: "me-actions" }, !choosing && /* @__PURE__ */ React4.createElement(Button2, { variant: "outline", onClick: onChoose }, "Change what is followed"), /* @__PURE__ */ React4.createElement(Disconnect, { provider })));
+}
+function Disconnect({ provider }) {
   const [asking, ask] = useState(false);
   const form = useForm2({ erase: false });
   if (!asking)
@@ -719,10 +804,10 @@ function Disconnect() {
       className: "me-answer",
       onSubmit: (e) => {
         e.preventDefault();
-        form.post(google("disconnect"));
+        form.post(to("performance/" + provider + "/disconnect"));
       }
     },
-    /* @__PURE__ */ React4.createElement("h2", null, "Disconnect Google?"),
+    /* @__PURE__ */ React4.createElement("h2", null, "Disconnect ", NAMES[provider], "?"),
     /* @__PURE__ */ React4.createElement("p", null, "The daily sync stops and agents no longer see these figures."),
     /* @__PURE__ */ React4.createElement("label", { className: "me-check" }, /* @__PURE__ */ React4.createElement(
       "input",
@@ -751,24 +836,44 @@ function Disconnect() {
     ))
   );
 }
+var INTRO = {
+  google: [
+    "Connect Search Console, Analytics and Google Ads",
+    "See which searches, sources and ads bring visitors. This app only reads. Google asks for more on Google Ads because it has no read-only permission for it."
+  ],
+  meta: [
+    "Connect Meta Ads, Instagram and Facebook",
+    "See what ads cost and bring, and how posts perform. This app only reads."
+  ]
+};
 function Performance(props) {
-  const { connection, sources, services, canConnect, options, Header: Header2 } = props;
+  const {
+    connections,
+    sources,
+    services,
+    providers,
+    canConnect,
+    options = {},
+    Header: Header2
+  } = props;
   const { errors = {} } = usePage3().props;
   const [busy, setBusy] = useState(false);
-  const open = (query) => router2.get(adminUrl3("marketing/performance" + query));
+  const open = (query) => router2.get(to("performance" + query));
+  const connect = (provider, again) => provider === "meta" ? /* @__PURE__ */ React4.createElement(ConnectMeta, { again }) : /* @__PURE__ */ React4.createElement(Connect, { ...props, again });
+  const of = (provider) => sources.filter((s) => providers[provider].includes(s.service));
   return /* @__PURE__ */ React4.createElement(React4.Fragment, null, /* @__PURE__ */ React4.createElement(
     Header2,
     {
       title: "Performance",
-      detail: "What Google measured, read every morning. Agents use the same figures."
+      detail: "Search, website, ads and social media, read every morning. Agents use the same figures."
     },
-    connection && canConnect && sources.length > 0 && /* @__PURE__ */ React4.createElement(
+    canConnect && sources.length > 0 && /* @__PURE__ */ React4.createElement(
       Button2,
       {
         variant: "outline",
         disabled: busy,
         onClick: () => router2.post(
-          google("sync"),
+          to("performance/sync"),
           {},
           {
             preserveScroll: true,
@@ -779,29 +884,40 @@ function Performance(props) {
       },
       busy ? "Starting\u2026" : "Sync now"
     )
-  ), errors.google && /* @__PURE__ */ React4.createElement("div", { role: "alert" }, errors.google), connection?.error && /* @__PURE__ */ React4.createElement("div", { role: "alert" }, connection.error, canConnect && /* @__PURE__ */ React4.createElement(Connect, { ...props, again: true })), !connection && /* @__PURE__ */ React4.createElement("section", null, /* @__PURE__ */ React4.createElement("h2", null, "Connect Search Console, Analytics and Google Ads"), /* @__PURE__ */ React4.createElement("p", null, "See which searches, sources and ads bring visitors, and let agents compare periods with real figures. This app only reads. Google asks for more on Google Ads because it has no read-only permission for it."), canConnect ? /* @__PURE__ */ React4.createElement(Connect, { ...props }) : /* @__PURE__ */ React4.createElement("p", null, "Ask an administrator to connect Google.")), options && /* @__PURE__ */ React4.createElement(
+  ), Object.keys(providers).map((provider) => /* @__PURE__ */ React4.createElement(React4.Fragment, { key: provider }, errors[provider] && /* @__PURE__ */ React4.createElement("div", { role: "alert" }, errors[provider]), connections[provider]?.error && /* @__PURE__ */ React4.createElement("div", { role: "alert" }, connections[provider].error, canConnect && connect(provider, true)), options[provider] && /* @__PURE__ */ React4.createElement(
     Choose,
     {
-      options,
+      provider,
+      options: options[provider],
       sources,
-      services,
-      cancel: sources.length ? () => open("") : null
+      services: Object.fromEntries(
+        providers[provider].map((key) => [
+          key,
+          services[key]
+        ])
+      ),
+      cancel: of(provider).length ? () => open("") : null
     }
-  ), sources.map((source) => /* @__PURE__ */ React4.createElement(
+  ))), sources.map((source) => /* @__PURE__ */ React4.createElement(
     Source,
     {
       key: source.id,
       source,
       title: services[source.service]
     }
-  )), connection && canConnect && /* @__PURE__ */ React4.createElement("section", null, /* @__PURE__ */ React4.createElement("h2", null, "Connection"), /* @__PURE__ */ React4.createElement("p", null, connection.type === "service_account" ? "Service account: " : "Google account: ", connection.email), /* @__PURE__ */ React4.createElement("div", { className: "me-actions" }, !options && /* @__PURE__ */ React4.createElement(
-    Button2,
-    {
-      variant: "outline",
-      onClick: () => open("?choose=1")
-    },
-    "Change what is followed"
-  ), /* @__PURE__ */ React4.createElement(Disconnect, null))));
+  )), Object.keys(providers).map(
+    (provider) => !connections[provider] ? /* @__PURE__ */ React4.createElement("section", { key: provider }, /* @__PURE__ */ React4.createElement("h2", null, INTRO[provider][0]), /* @__PURE__ */ React4.createElement("p", null, INTRO[provider][1]), canConnect ? connect(provider, false) : /* @__PURE__ */ React4.createElement("p", null, "Ask an administrator to connect", " ", NAMES[provider], ".")) : canConnect && /* @__PURE__ */ React4.createElement(
+      Connection,
+      {
+        key: provider,
+        provider,
+        connection: connections[provider],
+        choosing: !!options[provider],
+        onChoose: () => open("?choose=" + provider)
+      },
+      provider === "meta" && /* @__PURE__ */ React4.createElement(ConnectMeta, { again: true })
+    )
+  ));
 }
 
 // resources/js/reviews.jsx
@@ -1073,8 +1189,8 @@ var titles = {
   campaigns: "Campaigns",
   performance: "Performance"
 };
-function Go({ to, children, primary = false }) {
-  return /* @__PURE__ */ React6.createElement(Link3, { className: primary ? "me-action" : "me-link", href: url2(to) }, children);
+function Go({ to: to2, children, primary = false }) {
+  return /* @__PURE__ */ React6.createElement(Link3, { className: primary ? "me-action" : "me-link", href: url2(to2) }, children);
 }
 function Header({ title, detail, children }) {
   return /* @__PURE__ */ React6.createElement("header", null, /* @__PURE__ */ React6.createElement("div", null, /* @__PURE__ */ React6.createElement("h1", null, title), /* @__PURE__ */ React6.createElement("p", null, detail)), /* @__PURE__ */ React6.createElement("div", { className: "me-actions" }, children));

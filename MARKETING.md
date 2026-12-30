@@ -34,6 +34,10 @@ The marketing bundle is included. After editing resources/js/marketing.jsx, run 
 4. Enter a consistent segment label on prospects and campaigns. Launch matches the exact label. Leaving it blank permits selection across eligible segments. Define a hypothesis, the change to test, success metric and decision rule before drafting. Use the campaign fields with {cta} and {destination} and the business profile with {entry_offer} and {promise}.
 5. Update cumulative results manually for launched email or external ads. Record spend on the same basis and in the same currency as the plan. Compare costs and check the decision rule before scaling. Results replace the previous snapshot. Attribution and split testing are manual.
 
+## Performance
+
+**Marketing → Performance** shows what Google and Meta measured and gives agents the same figures. Connecting needs the permission **Connect performance data**. See [what the figures mean](docs/performance.md), [Connect Google](docs/connect-google.md) and [Connect Meta](docs/connect-meta.md).
+
 ## Websites and profiles
 
 Use **Primary website** for the main company site. **Websites & profiles** accepts up to 50 additional links per business, prospect or competitor. You can add several profiles on the same platform. Label branches, regional sites or brands to distinguish them. Use full HTTP or HTTPS URLs.

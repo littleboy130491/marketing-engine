@@ -23,6 +23,11 @@ return [
         'ads_version' => env('GOOGLE_ADS_API_VERSION', 'v26'),
     ],
 
+    // Ads, Instagram and Facebook figures. The token is entered in the panel. Meta retires a version after one to two years.
+    'meta' => [
+        'version' => env('META_API_VERSION', 'v27.0'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

@@ -2,10 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\GoogleConnection;
-use App\Models\GoogleSource;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\RequestException;
+use App\Models\PerformanceConnection;
+use App\Models\PerformanceSource;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -13,6 +11,8 @@ use Illuminate\Support\Str;
 /** Everything said to Google: signing in, listing what the account can see, and reading daily figures. Read-only. */
 class Google
 {
+    use AsksProvider;
+
     public const SCOPES = [
         'search_console' => 'https://www.googleapis.com/auth/webmasters.readonly',
         'analytics' => 'https://www.googleapis.com/auth/analytics.readonly',
@@ -23,9 +23,6 @@ class Google
     private const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
     private const MAX_PAGES = 4;
-
-    /** Long lists are cut to the best rows of each day. */
-    private const ROWS_PER_DAY = 500;
 
     private ?string $token = null;
 
@@ -62,35 +59,35 @@ class Google
         ]);
     }
 
-    public function connect(string $code, string $verifier): GoogleConnection
+    public function connect(string $code, string $verifier): PerformanceConnection
     {
         $answer = $this->tokenRequest([
             'grant_type' => 'authorization_code', 'code' => $code, 'code_verifier' => $verifier, 'redirect_uri' => self::redirectUri(),
             'client_id' => config('services.google.client_id'), 'client_secret' => config('services.google.client_secret'),
         ]);
         if (! array_intersect(self::SCOPES, explode(' ', $answer['scope'] ?? ''))) {
-            throw new GoogleException('Google did not give access to any of the figures. Connect again and tick the boxes.');
+            throw new SourceException('Google did not give access to any of the figures. Connect again and tick the boxes.');
         }
         if (empty($answer['refresh_token'])) {
-            throw new GoogleException('Google did not allow access in the background. Connect again.');
+            throw new SourceException('Google did not allow access in the background. Connect again.');
         }
         // Straight from Google over TLS, so the claims need no signature check.
         $claims = json_decode(base64_decode(strtr(explode('.', $answer['id_token'] ?? '')[1] ?? '', '-_', '+/')) ?: '', true);
 
-        return GoogleConnection::replace(['type' => 'oauth', 'email' => $claims['email'] ?? null, 'refresh_token' => $answer['refresh_token']]);
+        return PerformanceConnection::replace('google', ['type' => 'oauth', 'email' => $claims['email'] ?? null, 'secret' => $answer['refresh_token']]);
     }
 
-    public function connectServiceAccount(): GoogleConnection
+    public function connectServiceAccount(): PerformanceConnection
     {
         $this->token = $this->serviceAccountToken();
 
-        return GoogleConnection::replace(['type' => 'service_account', 'email' => $this->serviceAccount()['client_email']]);
+        return PerformanceConnection::replace('google', ['type' => 'service_account', 'email' => $this->serviceAccount()['client_email']]);
     }
 
-    public function revoke(GoogleConnection $connection): void
+    public function revoke(PerformanceConnection $connection): void
     {
-        if ($connection->refresh_token) {
-            rescue(fn () => Http::asForm()->timeout(15)->post('https://oauth2.googleapis.com/revoke', ['token' => $connection->refresh_token]), report: false);
+        if ($connection->secret) {
+            rescue(fn () => Http::asForm()->timeout(15)->post('https://oauth2.googleapis.com/revoke', ['token' => $connection->secret]), report: false);
         }
     }
 
@@ -99,13 +96,13 @@ class Google
         if ($this->token) {
             return $this->token;
         }
-        $connection = GoogleConnection::first() ?? throw new GoogleException('Google is not connected.');
+        $connection = PerformanceConnection::for('google') ?? throw new SourceException('Google is not connected.');
         try {
             $this->token = $connection->type === 'service_account' ? $this->serviceAccountToken() : $this->tokenRequest([
-                'grant_type' => 'refresh_token', 'refresh_token' => $connection->refresh_token,
+                'grant_type' => 'refresh_token', 'refresh_token' => $connection->secret,
                 'client_id' => config('services.google.client_id'), 'client_secret' => config('services.google.client_secret'),
             ])['access_token'];
-        } catch (GoogleException $e) {
+        } catch (SourceException $e) {
             $connection->update(['error' => $e->getMessage()]);
             throw $e;
         }
@@ -120,7 +117,7 @@ class Google
     {
         $key = self::serviceAccountReady() ? json_decode((string) file_get_contents(config('services.google.service_account')), true) : null;
 
-        return isset($key['client_email'], $key['private_key']) ? $key : throw new GoogleException('The service account key on the server is missing or not valid.');
+        return isset($key['client_email'], $key['private_key']) ? $key : throw new SourceException('The service account key on the server is missing or not valid.');
     }
 
     private function serviceAccountToken(): string
@@ -129,7 +126,7 @@ class Google
         $encode = fn (array $part) => rtrim(strtr(base64_encode(json_encode($part, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)), '+/', '-_'), '=');
         $body = $encode(['alg' => 'RS256', 'typ' => 'JWT']).'.'.$encode(['iss' => $key['client_email'], 'scope' => implode(' ', self::SCOPES), 'aud' => self::TOKEN_URL, 'iat' => time(), 'exp' => time() + 3600]);
         if (! openssl_sign($body, $signature, $key['private_key'], OPENSSL_ALGO_SHA256)) {
-            throw new GoogleException('The service account key on the server is not valid.');
+            throw new SourceException('The service account key on the server is not valid.');
         }
 
         return $this->tokenRequest(['grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer', 'assertion' => $body.'.'.rtrim(strtr(base64_encode($signature), '+/', '-_'), '=')])['access_token'];
@@ -141,7 +138,7 @@ class Google
         if ($response->successful() && filled($response->json('access_token'))) {
             return $response->json();
         }
-        throw new GoogleException(match ($response->json('error')) {
+        throw new SourceException(match ($response->json('error')) {
             'invalid_grant' => 'Google no longer accepts this connection. Connect again.',
             'invalid_client', 'unauthorized_client' => 'Google does not accept the client ID and secret on the server.',
             'redirect_uri_mismatch' => 'The redirect address is not registered in Google Cloud: '.self::redirectUri(),
@@ -162,7 +159,7 @@ class Google
                     $found['search_console'][] = ['id' => $site['siteUrl'], 'name' => Str::after($site['siteUrl'], 'sc-domain:')];
                 }
             }
-        } catch (GoogleException $e) {
+        } catch (SourceException $e) {
             $found['errors'][] = 'Search Console: '.$e->getMessage();
         }
         try {
@@ -175,12 +172,12 @@ class Google
                     }
                 }
             } while ($page = $answer['nextPageToken'] ?? null);
-        } catch (GoogleException $e) {
+        } catch (SourceException $e) {
             $found['errors'][] = 'Analytics: '.$e->getMessage();
         }
         try {
             $found['google_ads'] = $this->adsAccounts();
-        } catch (GoogleException $e) {
+        } catch (SourceException $e) {
             $found['errors'][] = 'Google Ads: '.$e->getMessage();
         }
         foreach (['search_console', 'analytics', 'google_ads'] as $service) {
@@ -197,7 +194,7 @@ class Google
     }
 
     /** @return array<string, list<array<string, mixed>>> rows per report */
-    public function daily(GoogleSource $source, string $from, string $to): array
+    public function daily(PerformanceSource $source, string $from, string $to): array
     {
         return match ($source->service) {
             'search_console' => $this->searchConsole($source->external_id, $from, $to),
@@ -268,7 +265,7 @@ class Google
             $root = Str::after($root, 'customers/');
             try {
                 $rows = $this->adsSearch($root, $root, 'SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.time_zone FROM customer_client WHERE customer_client.manager = FALSE AND customer_client.status = ENABLED');
-            } catch (GoogleException $e) {
+            } catch (SourceException $e) {
                 $refusal = $e; // a closed account refuses, the others may still answer
 
                 continue;
@@ -333,11 +330,6 @@ class Google
         return $rows;
     }
 
-    private function best(array $rows, array $by): array
-    {
-        return collect($rows)->groupBy('date')->flatMap(fn ($day) => $day->sortBy(array_map(fn ($key) => [$key, 'desc'], $by))->take(self::ROWS_PER_DAY))->values()->all();
-    }
-
     private function get(string $url, array $query = []): array
     {
         return $this->answer($this->send(fn () => Http::withToken($this->token())->timeout(60)->get($url, $query)));
@@ -348,22 +340,6 @@ class Google
         return $this->answer($this->send(fn () => Http::withToken($this->token())->withHeaders($headers)->timeout(120)->post($url, $body)));
     }
 
-    /** Tries again when Google is busy, not when it says no. */
-    private function send(\Closure $request): Response
-    {
-        try {
-            return retry(3, function () use ($request) {
-                $response = $request();
-
-                return $response->serverError() || $response->status() === 429 ? $response->throw() : $response;
-            }, fn (int $attempt) => $attempt * 2000, fn (\Throwable $e) => $e instanceof RequestException || $e instanceof ConnectionException);
-        } catch (RequestException $e) {
-            return $e->response;
-        } catch (ConnectionException) {
-            throw new GoogleException('Google could not be reached. It is tried again at the next sync.');
-        }
-    }
-
     private function answer(Response $response): array
     {
         if ($response->successful()) {
@@ -371,7 +347,7 @@ class Google
         }
         $reason = collect($response->json('error.details'))->pluck('reason')->filter()->first();
         $adsError = collect($response->json('error.details'))->pluck('errors')->flatten(1)->filter()->flatMap(fn ($e) => array_values($e['errorCode'] ?? []))->first();
-        throw new GoogleException(match (true) {
+        throw new SourceException(match (true) {
             $reason === 'SERVICE_DISABLED' => 'This API is not enabled in the Google Cloud project. Enable it, wait a few minutes and sync again.',
             $reason === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' => 'Access to this was not granted. Connect again and tick all boxes.',
             $adsError === 'UNSUPPORTED_VERSION' => 'This version of the Google Ads API is retired. Set a newer GOOGLE_ADS_API_VERSION on the server.',

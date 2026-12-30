@@ -1304,3 +1304,43 @@
         gap: 8px;
     }
 }
+.me .me-hint {
+    display: block;
+    margin-top: 6px;
+}
+.me-source h3 {
+    margin: 22px 0 4px;
+    font-size: 14px;
+    font-weight: 600;
+}
+.me-posts a {
+    color: inherit;
+}
+.me-posts a:hover {
+    text-decoration: underline;
+}
+.me-token > label {
+    max-width: 560px;
+}
+.me-token details {
+    margin-top: 18px;
+}
+.me-token summary {
+    cursor: pointer;
+    font-weight: 500;
+}
+.me-token ol {
+    margin: 12px 0;
+    padding-left: 20px;
+    list-style: decimal;
+    line-height: 1.6;
+}
+.me-token li + li {
+    margin-top: 8px;
+}
+.me-token pre {
+    margin: 8px 0 0;
+}
+.me-token + .me-actions {
+    margin-top: 22px;
+}

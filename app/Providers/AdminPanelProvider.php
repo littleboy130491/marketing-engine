@@ -25,7 +25,7 @@ class AdminPanelProvider extends PanelProvider
             ->permissions(
                 Permission::make('marketing.manage', 'Manage leads and drafts', 'Marketing'),
                 Permission::make('marketing.send', 'Launch email campaigns', 'Marketing'),
-                Permission::make('marketing.connect', 'Connect Google data', 'Marketing'),
+                Permission::make('marketing.connect', 'Connect performance data', 'Marketing'),
                 Permission::make('marketing.agent', 'Research and propose marketing changes', 'Marketing'),
             )
             ->routes(fn () => Route::prefix('marketing')->middleware('can:marketing.manage')->group(base_path('routes/marketing.php')))

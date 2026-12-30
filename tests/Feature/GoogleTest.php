@@ -2,9 +2,9 @@
 
 namespace Tests\Feature;
 
-use App\Jobs\SyncGoogleSource;
-use App\Models\GoogleConnection;
-use App\Models\GoogleSource;
+use App\Jobs\SyncPerformanceSource;
+use App\Models\PerformanceConnection;
+use App\Models\PerformanceSource;
 use App\Models\User;
 use App\Services\Google;
 use App\Services\Performance;
@@ -76,33 +76,33 @@ class GoogleTest extends TestCase
         $this->get('/admin/marketing/google/callback?code=c&state='.$ask['state'])->assertRedirect()->assertSessionHasNoErrors();
     }
 
-    private function source(array $values = []): GoogleSource
+    private function source(array $values = []): PerformanceSource
     {
-        return GoogleSource::create($values + ['service' => 'search_console', 'external_id' => 'sc-domain:example.com', 'name' => 'example.com', 'timezone' => 'America/Los_Angeles', 'active' => true]);
+        return PerformanceSource::create($values + ['service' => 'search_console', 'external_id' => 'sc-domain:example.com', 'name' => 'example.com', 'timezone' => 'America/Los_Angeles', 'active' => true]);
     }
 
     public function test_connect_choose_and_sync_a_year_back(): void
     {
         $this->fakeGoogle();
         $this->connect();
-        $this->assertStringNotContainsString('refresh-1', DB::table('google_connections')->value('refresh_token'));
-        $this->get('/admin/marketing/performance?choose=1')->assertOk()->assertDontSee('refresh-1')->assertDontSee('secret-1')
-            ->assertViewHas('page', fn ($p) => $p['props']['connection']['email'] === 'owner@example.com' && array_column($p['props']['options']['search_console'], 'id') === ['sc-domain:example.com']);
+        $this->assertStringNotContainsString('refresh-1', DB::table('performance_connections')->value('secret'));
+        $this->get('/admin/marketing/performance?choose=google')->assertOk()->assertDontSee('refresh-1')->assertDontSee('secret-1')
+            ->assertViewHas('page', fn ($p) => $p['props']['connections']->google['email'] === 'owner@example.com' && array_column($p['props']['options']['google']['search_console'], 'id') === ['sc-domain:example.com']);
 
-        $this->post('/admin/marketing/google/choose', ['search_console' => 'sc-domain:not-mine.com'])->assertSessionHasErrors('search_console');
-        $this->post('/admin/marketing/google/choose', ['search_console' => 'sc-domain:example.com', 'analytics' => 'properties/1'])->assertSessionHasNoErrors();
+        $this->post('/admin/marketing/performance/google/choose', ['search_console' => 'sc-domain:not-mine.com'])->assertSessionHasErrors('search_console');
+        $this->post('/admin/marketing/performance/google/choose', ['search_console' => 'sc-domain:example.com', 'analytics' => 'properties/1'])->assertSessionHasNoErrors();
 
-        $console = GoogleSource::where('service', 'search_console')->sole();
+        $console = PerformanceSource::where('service', 'search_console')->sole();
         $this->assertSame(['2025-10-01', '2026-12-28', null], [$console->data_from, $console->data_to, $console->error]);
         // Every day once, however the months were cut.
-        $this->assertSame(454, DB::table('google_daily')->where(['source_id' => $console->id, 'report' => 'total'])->count());
-        $this->assertSame(454, DB::table('google_daily')->where(['source_id' => $console->id, 'report' => 'total'])->distinct()->count('date'));
-        $analytics = GoogleSource::where('service', 'analytics')->sole();
+        $this->assertSame(454, DB::table('performance_daily')->where(['source_id' => $console->id, 'report' => 'total'])->count());
+        $this->assertSame(454, DB::table('performance_daily')->where(['source_id' => $console->id, 'report' => 'total'])->distinct()->count('date'));
+        $analytics = PerformanceSource::where('service', 'analytics')->sole();
         $this->assertSame(['Asia/Jakarta', '2026-12-29'], [$analytics->timezone, $analytics->data_to]);
 
         // Again: nothing is counted twice.
-        $this->post('/admin/marketing/google/sync')->assertSessionHasNoErrors();
-        $this->assertSame(454, DB::table('google_daily')->where(['source_id' => $console->id, 'report' => 'total'])->count());
+        $this->post('/admin/marketing/performance/sync')->assertSessionHasNoErrors();
+        $this->assertSame(454, DB::table('performance_daily')->where(['source_id' => $console->id, 'report' => 'total'])->count());
         $this->assertSame(56, Performance::totals($console, Performance::lastDays($console))['current']['clicks']);
         $this->get('/admin/marketing/performance')->assertOk();
     }
@@ -111,11 +111,11 @@ class GoogleTest extends TestCase
     {
         $this->fakeGoogle();
         $this->connect();
-        $this->get('/admin/marketing/performance?choose=1')->assertViewHas('page', fn ($p) => $p['props']['options']['google_ads'][0]['name'] === 'Own ads (222-333-4444)' && $p['props']['options']['errors'] === []);
-        $this->post('/admin/marketing/google/choose', ['google_ads' => '2223334444'])->assertSessionHasNoErrors();
-        $ads = GoogleSource::sole();
+        $this->get('/admin/marketing/performance?choose=google')->assertViewHas('page', fn ($p) => $p['props']['options']['google']['google_ads'][0]['name'] === 'Own ads (222-333-4444)' && $p['props']['options']['google']['errors'] === []);
+        $this->post('/admin/marketing/performance/google/choose', ['google_ads' => '2223334444'])->assertSessionHasNoErrors();
+        $ads = PerformanceSource::sole();
         $this->assertSame(['111', 'IDR', 'Asia/Jakarta', '2025-10-01', '2026-12-29', null], [$ads->manager_id, $ads->currency, $ads->timezone, $ads->data_from, $ads->data_to, $ads->error]);
-        $this->assertSame(455, DB::table('google_daily')->where('report', 'search_term')->count());
+        $this->assertSame(455, DB::table('performance_daily')->where('report', 'search_term')->count());
 
         $period = ['from' => '2026-12-01', 'to' => '2026-12-10'];
         $this->assertEquals(['cost' => 30000, 'clicks' => 40, 'impressions' => 400, 'conversions' => 10, 'ctr_percent' => 10, 'cost_per_click' => 750, 'cost_per_conversion' => 3000], Performance::totals($ads, $period)['current']);
@@ -130,9 +130,9 @@ class GoogleTest extends TestCase
     public function test_a_retired_ads_version_is_explained(): void
     {
         $this->fakeGoogle(['googleads.googleapis.com/*' => Http::response(['error' => ['code' => 400, 'details' => [['errors' => [['errorCode' => ['requestError' => 'UNSUPPORTED_VERSION']]]]]]], 400)]);
-        GoogleConnection::replace(['type' => 'oauth', 'refresh_token' => 'r']);
+        PerformanceConnection::replace('google', ['type' => 'oauth', 'secret' => 'r']);
         $source = $this->source(['service' => 'google_ads', 'external_id' => '2223334444', 'timezone' => 'Asia/Jakarta']);
-        SyncGoogleSource::dispatch($source->id);
+        SyncPerformanceSource::dispatch($source->id);
         $this->assertStringContainsString('GOOGLE_ADS_API_VERSION', $source->fresh()->error);
     }
 
@@ -144,7 +144,7 @@ class GoogleTest extends TestCase
         $this->get('/admin/marketing/google/callback?code=c&state=x')->assertSessionHasErrors('google');
         $this->post('/admin/marketing/google/connect', [], ['X-Inertia' => 'true']);
         $this->get('/admin/marketing/google/callback?error=access_denied&state='.session('marketing.google')['state'])->assertSessionHasErrors('google');
-        $this->assertDatabaseCount('google_connections', 0);
+        $this->assertDatabaseCount('performance_connections', 0);
         Http::assertNothingSent();
     }
 
@@ -155,10 +155,10 @@ class GoogleTest extends TestCase
             $manager->givePermissionTo(Permission::findOrCreate($permission));
         }
         Permission::findOrCreate('marketing.connect');
-        GoogleConnection::replace(['type' => 'oauth', 'refresh_token' => 'r']);
+        PerformanceConnection::replace('google', ['type' => 'oauth', 'secret' => 'r']);
         $this->actingAs($manager)->get('/admin/marketing/performance')->assertOk()->assertViewHas('page', fn ($p) => ! isset($p['props']['options']) && $p['props']['redirectUri'] === null);
-        foreach (['connect', 'service-account', 'choose', 'sync', 'disconnect'] as $path) {
-            $this->post('/admin/marketing/google/'.$path)->assertForbidden();
+        foreach (['google/connect', 'google/service-account', 'meta/connect', 'performance/google/choose', 'performance/meta/choose', 'performance/sync', 'performance/google/disconnect'] as $path) {
+            $this->post('/admin/marketing/'.$path)->assertForbidden();
         }
         $this->get('/admin/marketing/google/callback?code=c&state=x')->assertForbidden();
     }
@@ -166,13 +166,13 @@ class GoogleTest extends TestCase
     public function test_a_withdrawn_connection_is_reported_and_keeps_the_figures(): void
     {
         $this->fakeGoogle(['oauth2.googleapis.com/token' => Http::response(['error' => 'invalid_grant'], 400)]);
-        GoogleConnection::replace(['type' => 'oauth', 'refresh_token' => 'old']);
+        PerformanceConnection::replace('google', ['type' => 'oauth', 'secret' => 'old']);
         $source = $this->source(['data_from' => '2026-12-01', 'data_to' => '2026-12-20']);
-        DB::table('google_daily')->insert(['source_id' => $source->id, 'report' => 'total', 'date' => '2026-12-20', 'clicks' => 5, 'impressions' => 9, 'position' => 1]);
-        SyncGoogleSource::dispatch($source->id);
+        DB::table('performance_daily')->insert(['source_id' => $source->id, 'report' => 'total', 'date' => '2026-12-20', 'clicks' => 5, 'impressions' => 9, 'position' => 1]);
+        SyncPerformanceSource::dispatch($source->id);
         $this->assertStringContainsString('Connect again', $source->fresh()->error);
-        $this->assertStringContainsString('Connect again', GoogleConnection::sole()->error);
-        $this->assertDatabaseCount('google_daily', 1);
+        $this->assertStringContainsString('Connect again', PerformanceConnection::sole()->error);
+        $this->assertDatabaseCount('performance_daily', 1);
         $this->actingAs($this->admin)->get('/admin/marketing/performance')->assertOk();
     }
 
@@ -180,10 +180,10 @@ class GoogleTest extends TestCase
     {
         Queue::fake();
         $this->fakeGoogle();
-        GoogleConnection::replace(['type' => 'oauth', 'refresh_token' => 'r']);
+        PerformanceConnection::replace('google', ['type' => 'oauth', 'secret' => 'r']);
         $source = $this->source(['data_from' => '2025-10-01', 'data_to' => '2026-10-15']);
-        (new SyncGoogleSource($source->id))->handle(app(Google::class));
-        $this->assertSame(75, DB::table('google_daily')->where('report', 'total')->count()); // 15 October to 28 December
+        (new SyncPerformanceSource($source->id))->handle();
+        $this->assertSame(75, DB::table('performance_daily')->where('report', 'total')->count()); // 15 October to 28 December
         $this->assertSame('2026-12-28', $source->fresh()->data_to);
     }
 
@@ -191,12 +191,12 @@ class GoogleTest extends TestCase
     {
         $this->fakeGoogle();
         foreach ([false, true] as $erase) {
-            GoogleConnection::replace(['type' => 'oauth', 'refresh_token' => 'r']);
-            $source = GoogleSource::first() ?? $this->source();
-            DB::table('google_daily')->insert(['source_id' => $source->id, 'report' => 'total', 'date' => '2026-12-20', 'clicks' => 5]);
-            $this->actingAs($this->admin)->post('/admin/marketing/google/disconnect', ['erase' => $erase])->assertSessionHasNoErrors();
-            $this->assertDatabaseCount('google_connections', 0);
-            $this->assertSame($erase ? 0 : 1, DB::table('google_daily')->count());
+            PerformanceConnection::replace('google', ['type' => 'oauth', 'secret' => 'r']);
+            $source = PerformanceSource::first() ?? $this->source();
+            DB::table('performance_daily')->insert(['source_id' => $source->id, 'report' => 'total', 'date' => '2026-12-20', 'clicks' => 5]);
+            $this->actingAs($this->admin)->post('/admin/marketing/performance/google/disconnect', ['erase' => $erase])->assertSessionHasNoErrors();
+            $this->assertDatabaseCount('performance_connections', 0);
+            $this->assertSame($erase ? 0 : 1, DB::table('performance_daily')->count());
         }
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/revoke') && $request['token'] === 'r');
     }
@@ -206,7 +206,7 @@ class GoogleTest extends TestCase
         $source = $this->source(['data_from' => '2026-10-01', 'data_to' => '2026-12-28']);
         foreach (['2026-10-10' => 4, '2026-11-10' => 10, '2026-12-10' => 6] as $date => $clicks) {
             foreach (['total' => '', 'query' => '100% hotel'] as $report => $label) {
-                DB::table('google_daily')->insert(['source_id' => $source->id, 'report' => $report, 'date' => $date, 'label' => $label, 'clicks' => $clicks, 'impressions' => $clicks * 10, 'position' => 3]);
+                DB::table('performance_daily')->insert(['source_id' => $source->id, 'report' => $report, 'date' => $date, 'label' => $label, 'clicks' => $clicks, 'impressions' => $clicks * 10, 'position' => 3]);
             }
         }
         $agent = User::factory()->create();
@@ -235,7 +235,7 @@ class GoogleTest extends TestCase
         $this->assertStringContainsString('not available', $call(['source' => 'search_console', 'metric' => 'cost']));
         $ads = $this->source(['service' => 'google_ads', 'external_id' => '1', 'currency' => 'IDR', 'data_from' => '2026-10-01', 'data_to' => '2026-12-28']);
         foreach (['Brand' => [100, 1], 'Generic' => [50, 9]] as $campaign => [$cost, $conversions]) {
-            DB::table('google_daily')->insert(['source_id' => $ads->id, 'report' => 'campaign', 'date' => '2026-12-10', 'label' => $campaign, 'cost' => $cost, 'clicks' => 5, 'impressions' => 50, 'conversions' => $conversions]);
+            DB::table('performance_daily')->insert(['source_id' => $ads->id, 'report' => 'campaign', 'date' => '2026-12-10', 'label' => $campaign, 'cost' => $cost, 'clicks' => 5, 'impressions' => 50, 'conversions' => $conversions]);
         }
         $campaigns = ['source' => 'google_ads', 'report' => 'campaign', 'compare' => 'none'];
         $this->assertSame(['Brand', 'Generic'], array_column($call($campaigns)['rows'], 'label'));

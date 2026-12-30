@@ -17,6 +17,10 @@ php artisan serve
 
 Create an administrator when prompted and open [the local dashboard](http://localhost:8000). For a different host, update APP_URL. Keep credentials and database files outside version control.
 
+## Documentation
+
+Everything is listed in [docs](docs/README.md): [Performance figures](docs/performance.md), [Connect Google](docs/connect-google.md), [Connect Meta](docs/connect-meta.md), and [Install and operate](docs/operations.md) for servers.
+
 ## Workflows
 
 - [Marketing setup](MARKETING.md) covers the business profile, qualification, targeting, and campaign results.

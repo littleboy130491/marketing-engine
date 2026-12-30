@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Models\GoogleSource;
+use App\Models\PerformanceSource;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -10,20 +10,20 @@ use Illuminate\Support\Facades\DB;
 /** Adds up the stored daily figures and compares periods. */
 class Performance
 {
-    public const METRICS = ['search_console' => ['clicks', 'impressions'], 'analytics' => ['sessions', 'engaged_sessions', 'key_events'], 'google_ads' => ['cost', 'clicks', 'impressions', 'conversions']];
+    public const METRICS = ['search_console' => ['clicks', 'impressions'], 'analytics' => ['sessions', 'engaged_sessions', 'key_events'], 'google_ads' => ['cost', 'clicks', 'impressions', 'conversions'],
+        'meta_ads' => ['cost', 'clicks', 'impressions', 'conversions'], 'instagram' => ['views', 'interactions', 'profile_views', 'clicks'], 'facebook' => ['views', 'interactions', 'profile_views']];
+
+    /** Lists that only count one thing. */
+    private const COUNTS = ['event' => 'key_events', 'conversion' => 'conversions', 'result' => 'conversions', 'action' => 'conversions'];
 
     /** What rows are ranked and compared by, unless asked otherwise. */
     public static function main(string $service, string $report = 'total'): string
     {
-        return match (true) {
-            $report === 'event' => 'key_events',
-            $report === 'conversion' => 'conversions',
-            default => ['search_console' => 'clicks', 'analytics' => 'sessions', 'google_ads' => 'cost'][$service],
-        };
+        return self::COUNTS[$report] ?? ['search_console' => 'clicks', 'analytics' => 'sessions', 'google_ads' => 'cost', 'meta_ads' => 'cost', 'instagram' => 'views', 'facebook' => 'views'][$service];
     }
 
     /** The last days with data, and the same number of days before. */
-    public static function lastDays(GoogleSource $source, int $days = 28): array
+    public static function lastDays(PerformanceSource $source, int $days = 28): array
     {
         $to = Carbon::parse($source->data_to);
 
@@ -49,22 +49,37 @@ class Performance
         return ['from' => $from->copy()->subDays($days)->toDateString(), 'to' => $from->copy()->subDay()->toDateString()];
     }
 
-    public static function covers(GoogleSource $source, array $period): bool
+    public static function covers(PerformanceSource $source, array $period): bool
     {
         return $source->data_from && $source->data_from <= $period['from'] && $source->data_to >= $period['to'];
     }
 
-    public static function totals(GoogleSource $source, array $period, ?array $before = null): array
+    public static function totals(PerformanceSource $source, array $period, ?array $before = null): array
     {
-        return self::rows($source, 'total', $period, $before, limit: 1)[0] ?? ['current' => self::figures($source->service, null)];
+        $totals = self::rows($source, 'total', $period, $before, limit: 1)[0] ?? ['current' => self::figures($source->service, null)];
+        if ($source->social()) {
+            // A state, not something to add up: how many there were at the end.
+            foreach (['current' => $period, 'previous' => $before] as $key => $range) {
+                if (isset($totals[$key])) {
+                    $totals[$key]['followers'] = DB::table('performance_daily')->where('source_id', $source->id)->where('report', 'total')->whereNotNull('followers')
+                        ->whereBetween('date', [$range['from'], $range['to']])->orderByDesc('date')->value('followers');
+                }
+            }
+        }
+
+        return $totals;
     }
 
     /** @return list<array<string, mixed>> */
-    public static function rows(GoogleSource $source, string $report, array $period, ?array $before = null, ?string $contains = null, string $order = 'top', int $limit = 25, ?string $metric = null): array
+    public static function rows(PerformanceSource $source, string $report, array $period, ?array $before = null, ?string $contains = null, string $order = 'top', int $limit = 25, ?string $metric = null): array
     {
         $main = $metric ?? self::main($source->service, $report);
-        $second = $source->service === 'analytics' ? 'key_events' : 'impressions';
-        $query = DB::table('google_daily')->where('source_id', $source->id)->where('report', $report)->groupBy('label')->select('label');
+        $second = match (true) {
+            $source->service === 'analytics' => 'key_events',
+            $source->social() => 'interactions',
+            default => 'impressions',
+        };
+        $query = DB::table('performance_daily')->where('source_id', $source->id)->where('report', $report)->groupBy('label')->select('label');
         $query->where(function (Builder $q) use ($period, $before) {
             $q->whereBetween('date', [$period['from'], $period['to']]);
             if ($before) {
@@ -84,6 +99,9 @@ class Performance
             if ($source->service === 'search_console') {
                 $query->selectRaw("sum(case when date between ? and ? then position * impressions end) as {$name}_position", [$range['from'], $range['to']]);
             }
+            if ($source->social()) {
+                $query->selectRaw("avg(case when date between ? and ? then reach end) as {$name}_reach", [$range['from'], $range['to']]);
+            }
         }
         $change = "coalesce(now_$main, 0) - coalesce(before_$main, 0)";
         match (true) {
@@ -98,7 +116,7 @@ class Performance
             $result['current'] = $now;
             if ($before) {
                 $old = self::figures($source->service, $row, 'before', $report);
-                $result += ['previous' => $old, 'change' => round($now[$main] - $old[$main], 2), 'change_percent' => $old[$main] > 0 ? round(($now[$main] - $old[$main]) * 100 / $old[$main], 1) : null];
+                $result += ['previous' => $old, 'change' => round(($now[$main] ?? 0) - ($old[$main] ?? 0), 2), 'change_percent' => $old[$main] > 0 ? round(($now[$main] - $old[$main]) * 100 / $old[$main], 1) : null];
             }
 
             return $result;
@@ -106,9 +124,9 @@ class Performance
     }
 
     /** @return list<array<string, mixed>> */
-    public static function trend(GoogleSource $source, array $period, string $interval, string $report = 'total', ?string $label = null): array
+    public static function trend(PerformanceSource $source, array $period, string $interval, string $report = 'total', ?string $label = null): array
     {
-        $rows = DB::table('google_daily')->where('source_id', $source->id)->where('report', $report)->when($label !== null, fn ($q) => $q->where('label', $label))
+        $rows = DB::table('performance_daily')->where('source_id', $source->id)->where('report', $report)->when($label !== null, fn ($q) => $q->where('label', $label))
             ->whereBetween('date', [$period['from'], $period['to']])->orderBy('date')->get();
 
         return $rows->groupBy(fn ($row) => match ($interval) {
@@ -116,10 +134,11 @@ class Performance
             'week' => Carbon::parse($row->date)->startOfWeek()->toDateString(),
             default => substr($row->date, 0, 10),
         })->map(function ($group, $start) use ($source) {
-            $sum = (object) array_map(fn ($metric) => $group->sum($metric), array_combine(self::METRICS[$source->service], self::METRICS[$source->service]));
+            $sum = (object) array_map(fn ($metric) => $group->whereNotNull($metric)->isEmpty() ? null : $group->sum($metric), array_combine(self::METRICS[$source->service], self::METRICS[$source->service]));
             $sum->position = $group->sum(fn ($row) => $row->position * $row->impressions);
+            $sum->reach = $group->avg('reach');
 
-            return ['start' => (string) $start, 'days' => $group->pluck('date')->unique()->count()] + self::figures($source->service, $sum);
+            return ['start' => (string) $start, 'days' => $group->pluck('date')->unique()->count()] + self::figures($source->service, $sum) + ($source->social() ? ['followers' => $group->whereNotNull('followers')->last()?->followers] : []);
         })->values()->all();
     }
 
@@ -127,10 +146,16 @@ class Performance
     {
         $get = fn (string $key) => $row->{$prefix === '' ? $key : $prefix.'_'.$key} ?? 0;
         // These lists only count events: the other figures would read as zero.
-        if (in_array($report, ['event', 'conversion'], true)) {
-            return [self::main($service, $report) => round((float) $get(self::main($service, $report)), 1)];
+        if (isset(self::COUNTS[$report])) {
+            return [self::COUNTS[$report] => round((float) $get(self::COUNTS[$report]), 1)];
         }
-        if ($service === 'google_ads') {
+        if (in_array($service, PerformanceSource::SOCIAL, true)) {
+            // Adding up daily reach would count the same people again every day, so it is an average. What Meta left out stays unknown.
+            $known = fn (string $key) => ($value = $row->{$prefix === '' ? $key : $prefix.'_'.$key} ?? null) === null ? null : (int) round((float) $value);
+
+            return array_combine(self::METRICS[$service], array_map($known, self::METRICS[$service])) + ['average_daily_reach' => $known('reach')];
+        }
+        if (in_array($service, ['google_ads', 'meta_ads'], true)) {
             [$cost, $clicks, $impressions, $conversions] = [(float) $get('cost'), (int) $get('clicks'), (int) $get('impressions'), (float) $get('conversions')];
 
             return ['cost' => round($cost, 2), 'clicks' => $clicks, 'impressions' => $impressions, 'conversions' => round($conversions, 1),
