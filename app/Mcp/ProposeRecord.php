@@ -4,6 +4,7 @@ namespace App\Mcp;
 
 use App\Models\MarketingReview;
 use App\Services\AdditionalFields;
+use App\Services\Editorial;
 use App\Services\ProfileLinks;
 use App\Services\Strategy;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -48,12 +49,14 @@ abstract class ProposeRecord extends MarketingTool
                 $type = $spec[2] ?? 'text';
                 $fields[$key] = match (true) {
                     is_array($type) => $schema->string()->enum($type),
-                    in_array($type, ['count', 'integer']) => $schema->integer(),
+                    in_array($type, ['count', 'integer', 'insight']) => $schema->integer(),
                     in_array($type, ['rate', 'money', 'positive']) => $schema->number(),
+                    $type === 'area' => $schema->string()->max(3000),
+                    $type === 'text' => $schema->string()->max(250),
                     default => $schema->string()
                 };
                 $format = match ($type) {
-                    'date' => 'YYYY-MM-DD. Pair with next_action.',
+                    'date' => $key === 'follow_up' ? 'YYYY-MM-DD. Pair with next_action.' : 'YYYY-MM-DD.',
                     'currency' => 'Three-letter currency code.',
                     'rate' => 'Percentage from 0.01 to 100, e.g. 20 for 20%.',
                     'integer' => 'Nonnegative whole number.',
@@ -68,12 +71,15 @@ abstract class ProposeRecord extends MarketingTool
         }
         $fields['additional_fields'] = AdditionalFields::schema($schema);
         if (static::KIND !== 'campaigns') {
-            $fields['website'] = $schema->string()->description('Primary public HTTP or HTTPS website URL. Put other sites in links.');
+            $references = in_array(static::KIND, Editorial::KINDS, true);
+            if (! $references) {
+                $fields['website'] = $schema->string()->description('Primary public HTTP or HTTPS website URL. Put other sites in links.');
+            }
             $fields['links'] = $schema->array()->max(ProfileLinks::LIMIT)->items($schema->object([
-                'type' => $schema->string()->enum(ProfileLinks::TYPES)->required(),
-                'url' => $schema->string()->description('Unique public HTTP or HTTPS address')->required(),
-                'label' => $schema->string()->max(100)->description('Optional short plain-text label describing the purpose, brand or location, e.g. Direct booking portal or Jakarta branch. Omit when the type is enough.'),
-            ])->withoutAdditionalProperties())->description('Additional websites and social or business profiles. Replaces the entire list. Read current links first and preserve unrelated entries.');
+                'type' => $schema->string()->enum($references ? ProfileLinks::REFERENCES : ProfileLinks::TYPES)->required(),
+                'url' => $schema->string()->max(2048)->description('Unique HTTP or HTTPS URL. Never include credentials or secret access tokens.')->required(),
+                'label' => $schema->string()->max(100)->description($references ? 'Describe what this source supports or where to find the working document.' : 'Optional short plain-text label describing the purpose, brand or location, e.g. Direct booking portal or Jakarta branch. Omit when the type is enough.'),
+            ])->withoutAdditionalProperties())->description($references ? 'Supporting sources, documents or assets. Supply the complete list, [] to clear or omit to preserve. Linking does not create, edit or share a document.' : 'Additional websites and social or business profiles. Replaces the entire list. Read current links first and preserve unrelated entries.');
         }
         if (static::KIND === 'prospects') {
             $fields['stage'] = $schema->string()->enum(['New', 'Researching', 'Qualified']);

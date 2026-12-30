@@ -31,10 +31,10 @@ class AdminPanelProvider extends PanelProvider
                 ->style(asset('marketing.css?v='.filemtime(public_path('marketing.css'))))
                 ->pages('Marketing/'));
 
-        $pages = ['Overview' => 'chart-column', 'Reviews' => 'inbox', 'Business' => 'briefcase', 'Discover' => 'globe', 'Prospects' => 'users', 'Competitors' => 'blocks', 'Campaigns' => 'megaphone'];
+        $pages = ['Overview' => 'chart-column', 'Reviews' => 'inbox', 'Business' => 'briefcase', 'Discover' => 'globe', 'Insights' => 'lightbulb', 'Content Ideas' => 'file-text', 'Prospects' => 'users', 'Competitors' => 'blocks', 'Campaigns' => 'megaphone'];
         $sort = 0;
         foreach ($pages as $page => $icon) {
-            $slug = strtolower($page);
+            $slug = strtolower(str_replace(' ', '-', $page));
             $panel->navigation(NavigationItem::make('marketing.'.$slug)->label($page)
                 ->url('marketing/'.$slug)->icon($icon)->group('Marketing')->sort(++$sort)->permission('marketing.manage'));
         }

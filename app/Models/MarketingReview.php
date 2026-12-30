@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\AdditionalFields;
+use App\Services\Editorial;
 use App\Services\ProfileLinks;
 use App\Services\Strategy;
 use Illuminate\Database\Eloquent\Model;
@@ -10,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Sunrice\Admin\Ai\TokenScope;
 
 class MarketingReview extends Model
 {
@@ -19,10 +21,13 @@ class MarketingReview extends Model
 
     protected $casts = ['changes' => 'array', 'original' => 'array', 'approved' => 'array'];
 
-    public const KINDS = ['business', 'prospects', 'competitors', 'campaigns'];
+    public const KINDS = ['business', 'prospects', 'competitors', 'campaigns', ...Editorial::KINDS];
 
     public static function rulesFor(string $kind, ?Model $record = null): array
     {
+        if (in_array($kind, Editorial::KINDS, true)) {
+            return Editorial::rules($kind);
+        }
         if ($kind === 'campaigns') {
             return Campaign::draftRules();
         }
@@ -44,6 +49,7 @@ class MarketingReview extends Model
         $query = match ($kind) {
             'business' => Business::query(),
             'campaigns' => Campaign::query(),
+            'insights', 'content_ideas' => Editorial::query($kind),
             'prospects','competitors' => Account::where('kind', $kind)
         };
         if ($lock) {
@@ -100,6 +106,9 @@ class MarketingReview extends Model
         if (! $record && $kind === 'prospects') {
             $patch += ['stage' => 'New'];
         }
+        if (! $record && in_array($kind, Editorial::KINDS, true)) {
+            $patch['status'] ??= Editorial::STATUSES[$kind][0];
+        }
         if (is_array($patch['additional_fields'] ?? null)) {
             foreach ($patch['additional_fields'] as $i => $row) {
                 if (is_array($row) && is_string($row['label'] ?? null)) {
@@ -127,7 +136,7 @@ class MarketingReview extends Model
         $data = $changes + $base;
         $label = $data['company'] ?? $data['title'] ?? $data['name'];
         $key = hash('sha256', $kind.'|'.($record ? 'id:'.$record->id : ($kind === 'business' ? 'new' : mb_strtolower($label))));
-        $review = self::firstOrCreate(['pending_key' => $key], ['kind' => $kind, 'record_id' => $record?->id, 'subject' => $label, 'original' => $base, 'changes' => $changes, 'reason' => $args['reason'], 'agent' => app(\Sunrice\Admin\Ai\TokenScope::class)->token?->name ?? 'Local MCP', 'author_id' => auth()->id()]);
+        $review = self::firstOrCreate(['pending_key' => $key], ['kind' => $kind, 'record_id' => $record?->id, 'subject' => $label, 'original' => $base, 'changes' => $changes, 'reason' => $args['reason'], 'agent' => app(TokenScope::class)->token?->name ?? 'Local MCP', 'author_id' => auth()->id()]);
         if (! $review->wasRecentlyCreated && $review->getAttribute('changes') != $changes) {
             throw ValidationException::withMessages(['changes' => "Review #{$review->id} is still pending. Check marketing_reviews before proposing another change."]);
         }
@@ -149,7 +158,7 @@ class MarketingReview extends Model
                 if ($original) {
                     $original += ['additional_fields' => null];
                 }
-                if ($original && $review->kind !== 'campaigns') {
+                if ($original && in_array($review->kind, ['business', 'prospects', 'competitors'], true)) {
                     $original += ['website' => null, 'links' => null];
                 }
                 if (self::version(self::snapshot($review->kind, $target)) !== self::version($original)) {
@@ -163,6 +172,8 @@ class MarketingReview extends Model
                 $target ??= match ($review->kind) {
                     'business' => new Business,
                     'campaigns' => new Campaign,
+                    'insights' => new Insight,
+                    'content_ideas' => new ContentIdea,
                     default => new Account(['kind' => $review->kind])
                 };
                 if ($target instanceof Business) {

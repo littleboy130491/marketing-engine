@@ -35,8 +35,14 @@ export function SavedLinks({ links }) {
         <p>No additional links</p>
     );
 }
-export function ProfileLinks({ links, onChange, errors = {}, primary }) {
-    const { linkTypes, linkLimit } = usePage().props;
+export function ProfileLinks({
+    links,
+    onChange,
+    errors = {},
+    primary,
+    references = false,
+}) {
+    const { linkTypes, linkLimit, referenceTypes } = usePage().props;
     const list = links || [];
     const add = (type) => onChange([...list, { type, url: "", label: "" }]);
     const change = (i, key, value) =>
@@ -49,10 +55,15 @@ export function ProfileLinks({ links, onChange, errors = {}, primary }) {
         <div className="me-wide me-links">
             <div className="me-heading">
                 <div>
-                    <b>Websites & profiles</b>
+                    <b>
+                        {references
+                            ? "Sources & documents"
+                            : "Websites & profiles"}
+                    </b>
                     <p>
-                        Add regional sites, social accounts, business listings
-                        or other useful pages.
+                        {references
+                            ? "Link evidence, working documents or creative assets. Each file keeps its own access settings."
+                            : "Add regional sites, social accounts, business listings or other useful pages."}
                     </p>
                 </div>
                 <OpenLink url={primary}>Open primary site</OpenLink>
@@ -66,9 +77,11 @@ export function ProfileLinks({ links, onChange, errors = {}, primary }) {
                             value={row.type}
                             onChange={(e) => change(i, "type", e.target.value)}
                         >
-                            {linkTypes.map((t) => (
-                                <option key={t}>{t}</option>
-                            ))}
+                            {(references ? referenceTypes : linkTypes).map(
+                                (t) => (
+                                    <option key={t}>{t}</option>
+                                ),
+                            )}
                         </select>
                     </label>
                     <label>
@@ -87,7 +100,11 @@ export function ProfileLinks({ links, onChange, errors = {}, primary }) {
                         <input
                             maxLength={100}
                             value={row.label || ""}
-                            placeholder="e.g. Jakarta branch"
+                            placeholder={
+                                references
+                                    ? "e.g. Interview notes"
+                                    : "e.g. Jakarta branch"
+                            }
                             onChange={(e) => change(i, "label", e.target.value)}
                         />
                     </label>
@@ -114,12 +131,23 @@ export function ProfileLinks({ links, onChange, errors = {}, primary }) {
             ))}
             {list.length < linkLimit && (
                 <div className="me-actions">
-                    {[
-                        ["Website", "Website"],
-                        ["Instagram", "Social profile"],
-                        ["Google Business Profile", "Google Business Profile"],
-                        ["Other", "Other link"],
-                    ].map(([value, text]) => (
+                    {(references
+                        ? [
+                              ["Source", "Source"],
+                              ["Document", "Document"],
+                              ["Reference", "Reference"],
+                              ["Asset", "Asset"],
+                          ]
+                        : [
+                              ["Website", "Website"],
+                              ["Instagram", "Social profile"],
+                              [
+                                  "Google Business Profile",
+                                  "Google Business Profile",
+                              ],
+                              ["Other", "Other link"],
+                          ]
+                    ).map(([value, text]) => (
                         <button
                             key={value}
                             type="button"

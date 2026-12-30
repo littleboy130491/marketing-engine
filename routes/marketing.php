@@ -5,7 +5,8 @@ use App\Http\Controllers\MarketingController;
 use App\Http\Controllers\ReviewController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('{page}', [MarketingController::class, 'index'])->whereIn('page', ['overview', 'business', 'prospects', 'competitors', 'campaigns', 'discover', 'reviews'])->name('marketing');
+Route::get('{page}', [MarketingController::class, 'index'])->whereIn('page', ['overview', 'business', 'prospects', 'competitors', 'campaigns', 'discover', 'reviews', 'insights', 'content-ideas'])->name('marketing');
+Route::post('{page}/{id?}', [MarketingController::class, 'saveEditorial'])->whereIn('page', ['insights', 'content-ideas'])->whereNumber('id');
 Route::post('business', [MarketingController::class, 'business']);
 Route::post('discover', [MarketingController::class, 'discover'])->middleware('throttle:10,1');
 Route::post('accounts/{account?}', [MarketingController::class, 'account']);

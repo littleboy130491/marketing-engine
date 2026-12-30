@@ -7,7 +7,7 @@ use Illuminate\Validation\Rule;
 class Strategy
 {
     // Each field has a label, a prompt and, where needed, a type or allowed choices.
-    public const GROUPS = [
+    public const GROUPS = Editorial::GROUPS + [
         'business' => [
             'Target market & buying signals' => [
                 'segment' => ['Priority segment', 'Independent hotels with 30–100 rooms'],
@@ -91,7 +91,8 @@ class Strategy
                     'integer' => 'nullable|integer|min:0|max:100000000',
                     'rate' => 'nullable|numeric|between:0.01,100',
                     'currency' => 'nullable|alpha:ascii|size:3',
-                    'date' => 'nullable|date_format:Y-m-d|required_with:next_action',
+                    'insight' => 'nullable|integer|min:1|exists:insights,id',
+                    'date' => 'nullable|date_format:Y-m-d'.($page === 'prospects' ? '|required_with:next_action' : ''),
                     'url' => 'nullable|url:http,https|max:2048',
                     'area' => 'nullable|string|max:3000',
                     default => 'nullable|string|max:250'

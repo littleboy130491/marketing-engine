@@ -1,4 +1,5 @@
 import { AdditionalFields, SavedFields } from "./additional-fields.jsx";
+import { InsightSelect } from "./editorial.jsx";
 import { admin } from "./admin-runtime.js";
 import { ProfileLinks, SavedLinks } from "./profile-links.jsx";
 const {
@@ -13,10 +14,13 @@ const labels = {
     prospects: "Prospect",
     competitors: "Competitor",
     campaigns: "Campaign",
+    insights: "Insight",
+    content_ideas: "Content idea",
 };
 const humanize = (key) =>
     key.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
 function Proposal({ item, fields }) {
+    const { insightOptions } = admin.inertia.usePage().props;
     const pending = item.status === "pending";
     const form = useForm({ changes: item.changes, feedback: "" });
     const decide = (decision) => {
@@ -76,6 +80,10 @@ function Proposal({ item, fields }) {
                                 {pending ? (
                                     key === "links" ? (
                                         <ProfileLinks
+                                            references={[
+                                                "insights",
+                                                "content_ideas",
+                                            ].includes(item.kind)}
                                             links={form.data.changes[key]}
                                             {...props}
                                         />
@@ -130,8 +138,16 @@ function Proposal({ item, fields }) {
                                 </div>
                             )}
                             {pending ? (
-                                choices ? (
+                                type === "insight" ? (
+                                    <InsightSelect
+                                        options={insightOptions}
+                                        {...props}
+                                    />
+                                ) : choices ? (
                                     <select {...props}>
+                                        {Array.isArray(type) && (
+                                            <option value="">Select…</option>
+                                        )}
                                         {choices.map((v) => (
                                             <option key={v}>{v}</option>
                                         ))}
@@ -293,8 +309,9 @@ export function Reviews({
                     <pre>php artisan mcp:start marketing</pre>
                     <p>
                         Run from this project with MARKETING_MCP_USER set to the
-                        agent account. Start with marketing_context and ask the
-                        agent to read returned reviews before proposing changes.
+                        agent account. Start with marketing_docs and
+                        marketing_context and ask the agent to read returned
+                        reviews before proposing changes.
                     </p>
                 </section>
             </details>

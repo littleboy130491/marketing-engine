@@ -53,11 +53,88 @@ class MarketingMcpTest extends TestCase
         return $this->actingAs($this->human)->post('/admin/marketing/reviews/'.$id, $data);
     }
 
+    public function test_mcp_guide_and_live_tool_schemas_are_discoverable(): void
+    {
+        $guide = $this->tool('marketing_docs')['guide'];
+        $this->assertSame(file_get_contents(base_path('MCP.md')), $guide);
+        $this->assertSame('marketing://docs/guide', $this->rpc('resources/list')->json('result.resources.0.uri'));
+        $this->assertSame($guide, $this->rpc('resources/read', ['uri' => 'marketing://docs/guide'])->json('result.contents.0.text'));
+        foreach ($this->rpc('tools/list')->json('result.tools') as $tool) {
+            $this->assertStringContainsString($tool['name'], $guide);
+            $this->assertSame($tool['inputSchema'], $this->tool('marketing_docs', ['tool' => $tool['name']])['inputSchema']);
+        }
+        $this->tool('marketing_docs', ['tool' => '../.env'], true);
+        foreach (['gather_insights', 'content_ideation'] as $name) {
+            $this->assertStringContainsString('marketing_docs', $this->rpc('prompts/get', ['name' => $name])->json('result.messages.0.content.text'));
+        }
+    }
+
+    public function test_insight_review_to_content_idea_and_versioned_update(): void
+    {
+        $links = [
+            ['type' => 'Source', 'url' => 'https://example.org/report', 'label' => 'Report'],
+            ['type' => 'Document', 'url' => 'https://example.org/notes'],
+        ];
+        $extra = [['label' => 'Sample size', 'value' => '12 interviews']];
+        $changes = ['title' => 'Booking friction', 'finding' => 'Guests asked about fees', 'relevance' => 'Potential checkout friction', 'confidence' => 'Low', 'observed_on' => '2026-06-01', 'links' => $links, 'additional_fields' => $extra];
+        $id = $this->tool('propose_insight', ['reason' => 'Interviews', 'changes' => $changes])['review_id'];
+        $this->assertDatabaseCount('insights', 0);
+        $this->assertSame(0, $this->tool('marketing_records', ['kind' => 'insights'])['total']);
+        $this->decide($id, ['decision' => 'approved', 'changes' => ['confidence' => 'Medium']])->assertSessionHasNoErrors();
+        $source = $this->tool('marketing_reviews', ['review_id' => $id])['record_id'];
+        $insight = $this->tool('marketing_records', ['kind' => 'insights', 'record_id' => $source]);
+        $this->assertSame('Medium', $insight['fields']['confidence']);
+        $this->assertSame($links, $insight['fields']['links']);
+        $this->assertSame($extra, $insight['fields']['additional_fields']);
+        $this->assertSame(1, $this->tool('marketing_records', ['kind' => 'insights', 'search' => 'fees'])['total']);
+        $idea = ['title' => 'Booking fees explained', 'angle' => 'Give guests a comparison', 'insight_id' => $source, 'topic' => 'Pricing', 'status' => 'Backlog', 'links' => $links, 'additional_fields' => $extra];
+        $review = $this->tool('propose_content_idea', ['reason' => 'Answer questions', 'changes' => $idea])['review_id'];
+        $this->assertDatabaseCount('content_ideas', 0);
+        $this->decide($review, ['decision' => 'approved'])->assertSessionHasNoErrors();
+        $list = $this->tool('marketing_records', ['kind' => 'content_ideas', 'insight_id' => $source, 'status' => 'Backlog', 'topic' => 'Pricing']);
+        $this->assertSame(1, $list['total']);
+        $record = $this->tool('marketing_records', ['kind' => 'content_ideas', 'record_id' => $list['records'][0]['id']]);
+        $this->assertSame($source, $record['fields']['insight_id']);
+        $this->assertSame($links, $record['fields']['links']);
+        $this->assertSame($extra, $record['fields']['additional_fields']);
+        $patch = ['record_id' => $record['id'], 'reason' => 'Plan', 'changes' => ['target_date' => '2027-02-01']];
+        $this->tool('propose_content_idea', $patch, true);
+        $update = $this->tool('propose_content_idea', $patch + ['version' => $record['version']])['review_id'];
+        $this->actingAs($this->human)->post('/admin/marketing/content-ideas/'.$record['id'], array_replace($idea, ['status' => 'Ready']))->assertSessionHasNoErrors();
+        $this->decide($update, ['decision' => 'approved'])->assertSessionHasErrors('review');
+        $this->assertDatabaseCount('campaigns', 0);
+    }
+
+    public function test_editorial_validation_and_permissions(): void
+    {
+        $draft = ['title' => 'Guide', 'angle' => 'A useful comparison'];
+        foreach ([
+            ['insight_id' => 9999],
+            ['links' => [['type' => 'Source', 'url' => 'javascript:alert(1)']]],
+            ['target_date' => '2026-02-30'],
+            ['status' => 'Published'],
+            ['website' => 'https://example.org'],
+        ] as $invalid) {
+            $this->tool('propose_content_idea', ['reason' => 'Test', 'changes' => $draft + $invalid], true);
+        }
+        $this->tool('propose_insight', ['reason' => 'Missing relevance', 'changes' => ['title' => 'Question', 'finding' => 'Observation']], true);
+        $this->assertDatabaseCount('marketing_reviews', 0);
+        foreach (['insights', 'content-ideas'] as $slug) {
+            $this->actingAs($this->agent)->post('/admin/marketing/'.$slug, $draft)->assertForbidden();
+            $this->actingAs($this->human)->get('/admin/marketing/'.$slug)->assertOk();
+        }
+        $this->post('/admin/marketing/insights', ['title' => 'Test', 'finding' => 'Question', 'relevance' => 'Buyer education'])->assertSessionHasNoErrors();
+        $this->get('/admin/marketing/content-ideas?insight_id=1&create=1')->assertOk()->assertViewHas('page', fn ($p) => data_get($p, 'props.edit.insight_id') === 1);
+        $this->post('/admin/marketing/content-ideas', $draft + ['insight_id' => 1])->assertSessionHasNoErrors();
+        $this->get('/admin/marketing/content-ideas?search=comparison')->assertOk()->assertSee('Guide');
+        $this->get('/admin/marketing/insights?edit=1')->assertOk()->assertSee('Buyer education');
+    }
+
     public function test_auth_and_tools()
     {
         $this->postJson('/mcp/marketing', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])->assertUnauthorized();
         $tools = $this->rpc('tools/list')->assertOk()->json('result.tools');
-        $this->assertCount(10, $tools);
+        $this->assertCount(13, $tools);
         $this->assertNotContains('run_command', array_column($tools, 'name'));
         $this->assertNotContains('create_marketing_draft', array_column($tools, 'name'));
         $this->assertFalse($this->agent->can('marketing.send'));

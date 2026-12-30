@@ -41,3 +41,11 @@ Use **Primary website** for the main company site. **Websites & profiles** accep
 ## Additional fields
 
 Use **+ Add field** in a business profile, prospect, competitor or campaign draft to record details such as a booking platform, seasonal pattern or research hypothesis. Give each field a unique name and a value. Select the evidence type and add a source URL when available. Reviewers can edit or remove proposed rows before approval. These fields provide context only and do not change consent or audience eligibility.
+
+## Insights and Content Ideas
+
+Open **Marketing → Insights** to capture a finding, explain why it matters and assess the evidence. Add source URLs, working documents and supplementary fields. Use **Create idea** on an insight to start a linked brief with the same topic and segment. **Related ideas** filters the library to that insight.
+
+In **Marketing → Content Ideas**, use **New content idea** for a standalone brief or select an existing insight. Capture the angle, audience, objective, channel, format, outline, call to action and target date. Search the library or filter by status and source insight. Use **View & edit** to update records or archive old work. Dates are for planning only.
+
+Agent submissions go to Reviews. Check source access and evidence before approving. An approved insight can support multiple ideas. An approved idea remains a brief. Publishing and campaign delivery are separate decisions. See [the agent guide](MCP.md#from-evidence-to-content) for examples and tool usage.

@@ -1,6 +1,7 @@
 import { AdditionalFields } from "./additional-fields.jsx";
 import { admin } from "./admin-runtime.js";
 import { ProfileLinks } from "./profile-links.jsx";
+import { Editorial } from "./editorial.jsx";
 import { Reviews } from "./reviews.jsx";
 const {
     React,
@@ -18,6 +19,8 @@ const titles = {
     discover: "Discover companies",
     prospects: "Prospects",
     competitors: "Competitors",
+    insights: "Insights",
+    "content-ideas": "Content ideas",
     campaigns: "Campaigns",
 };
 function Go({ to, children, primary = false }) {
@@ -2008,12 +2011,20 @@ function Workspace(props) {
         discover: Discover,
         prospects: Accounts,
         competitors: Accounts,
+        insights: Editorial,
+        "content-ideas": Editorial,
         campaigns: Campaigns,
     }[props.page];
     return (
         <div className="me">
             <Head title={titles[props.page]} />
-            <Page key={props.page} {...props} />
+            <Page
+                key={props.page}
+                {...props}
+                {...(Page === Editorial
+                    ? { Field, Header, Errors, Pager }
+                    : {})}
+            />
         </div>
     );
 }

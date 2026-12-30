@@ -20,6 +20,7 @@ Create an administrator when prompted and open [the local dashboard](http://loca
 ## Workflows
 
 - [Marketing setup](MARKETING.md) covers the business profile, qualification, targeting, and campaign results.
+- [Insights and Content Ideas](MARKETING.md#insights-and-content-ideas) connect research to editorial briefs. Agents can retrieve the workflow with `marketing_docs` or `marketing://docs/guide`.
 - [MCP setup](MCP.md) covers local and HTTP connections, agent permissions, and review workflows.
 - Firecrawl or Tavily credentials enable web research. Manual research works without a provider.
 - Live email is disabled by default. Configure SMTP and a queue worker before enabling it.
