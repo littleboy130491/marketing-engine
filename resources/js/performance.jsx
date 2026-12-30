@@ -28,6 +28,7 @@ const FIGURES = {
     sessions: "Sessions",
     engaged_percent: "Engaged sessions",
     key_events: "Key events",
+    events: "Times recorded",
     views: "Views",
     interactions: "Interactions",
     profile_views: "Profile visits",
@@ -90,43 +91,319 @@ function Change({ name, now, before }) {
     );
 }
 
-function Posts({ posts }) {
-    if (!posts.length) return <p>No posts found in the last 14 months.</p>;
+const PATH = { width: 600, height: 150 };
+// A line per day or week, with the period before it dashed. Point at it, or drag a finger, to read a value.
+function Chart({ chart, name, label, currency }) {
+    const [at, setAt] = useState(null);
+    const { now, before, interval } = chart;
+    if (now.length < 2) return null;
+    const values = (points) => points.map((point) => point[name] ?? null);
+    const top = Math.max(...values(now), ...values(before), 0) || 1;
+    const x = (i) => (i * PATH.width) / (now.length - 1);
+    const y = (value) => PATH.height - (value * (PATH.height - 8)) / top;
+    const line = (points) =>
+        values(points.slice(0, now.length))
+            .map((value, i, all) =>
+                value === null
+                    ? ""
+                    : (i && all[i - 1] !== null ? "L" : "M") +
+                      x(i).toFixed(1) +
+                      " " +
+                      y(value).toFixed(1),
+            )
+            .join("");
+    const point = at === null ? null : now[Math.min(at, now.length - 1)];
+    const old = at === null ? null : before[at];
+    const when = (step) =>
+        (interval === "week" ? "Week of " : "") + day(step.start);
+    const read = (e) => {
+        const box = e.currentTarget.getBoundingClientRect();
+        const i = Math.round(
+            ((e.clientX - box.left) / box.width) * (now.length - 1),
+        );
+        setAt(Math.min(now.length - 1, Math.max(0, i)));
+    };
     return (
-        <ol className="me-ranking me-posts">
-            {posts.map((post) => (
-                <li key={post.id}>
-                    <span>
-                        {/^https:/.test(post.url ?? "") ? (
-                            <a href={post.url} target="_blank" rel="noreferrer">
-                                {post.text || "Post without text"}
-                            </a>
-                        ) : (
-                            post.text || "Post without text"
-                        )}
-                        <small>
-                            {day(post.published_at.slice(0, 10))} ·{" "}
-                            {(post.type ?? "post").replace(/_/g, " ")}
-                            {post.interactions !== null &&
-                                " · " +
-                                    number(post.interactions) +
-                                    " interactions"}
-                        </small>
-                    </span>
-                    <b>{show("views", post.views)}</b>
-                    <small>views</small>
-                </li>
-            ))}
-        </ol>
+        <figure className="me-chart">
+            <figcaption>
+                {point ? (
+                    <>
+                        <b>{show(name, point[name], currency)}</b> {when(point)}
+                        {old &&
+                            " · before: " +
+                                show(name, old[name], currency) +
+                                " (" +
+                                day(old.start) +
+                                ")"}
+                    </>
+                ) : (
+                    <>
+                        {label} per {interval}, highest{" "}
+                        {show(name, top === 1 ? null : top, currency)}
+                        {before.length > 0 && " · dashed: compared period"}
+                    </>
+                )}
+            </figcaption>
+            <svg
+                viewBox={`0 0 ${PATH.width} ${PATH.height}`}
+                preserveAspectRatio="none"
+                role="img"
+                aria-label={`${label} per ${interval}, from ${show(name, now[0][name], currency)} on ${day(now[0].start)} to ${show(name, now.at(-1)[name], currency)} on ${day(now.at(-1).start)}`}
+                onPointerMove={read}
+                onPointerDown={read}
+                onPointerLeave={() => setAt(null)}
+            >
+                <path
+                    className="me-chart-base"
+                    d={`M0 ${PATH.height}H${PATH.width}`}
+                />
+                {before.length > 1 && (
+                    <path className="me-chart-before" d={line(before)} />
+                )}
+                <path className="me-chart-now" d={line(now)} />
+                {point && (
+                    <path
+                        className="me-chart-at"
+                        d={`M${x(Math.min(at, now.length - 1))} 0V${PATH.height}`}
+                    />
+                )}
+            </svg>
+            <div className="me-chart-ends" aria-hidden="true">
+                <small>{day(now[0].start)}</small>
+                <small>{day(now.at(-1).start)}</small>
+            </div>
+        </figure>
     );
 }
 
-function Source({ source, title }) {
-    const { totals, lists = [], posts } = source;
+// Tabs with ranked rows. All of them are here already, so finding one is instant.
+function Lists({ lists, service, currency }) {
     const [tab, setTab] = useState(0);
-    const list = lists[tab];
-    const key = list?.metric;
-    const money = source.currency;
+    const [all, setAll] = useState(false);
+    const [find, setFind] = useState("");
+    const list = lists[Math.min(tab, lists.length - 1)];
+    const key = list.metric;
+    const found = list.rows.filter((row) =>
+        row.label.toLowerCase().includes(find.trim().toLowerCase()),
+    );
+    const rows = all || find ? found : found.slice(0, 8);
+    return (
+        <>
+            <div className="me-actions me-source-tabs">
+                {lists.map(({ title }, i) => (
+                    <button
+                        key={title}
+                        type="button"
+                        className="me-chip"
+                        aria-pressed={list === lists[i]}
+                        onClick={() => {
+                            setTab(i);
+                            setAll(false);
+                            setFind("");
+                        }}
+                    >
+                        {title}
+                    </button>
+                ))}
+            </div>
+            {(all || find) && list.rows.length > 8 && (
+                <input
+                    className="me-find"
+                    type="search"
+                    aria-label={"Find in " + list.title}
+                    placeholder="Find in this list"
+                    value={find}
+                    onChange={(e) => setFind(e.target.value)}
+                />
+            )}
+            {rows.length ? (
+                <ol className="me-ranking">
+                    {rows.map((row) => (
+                        <li key={row.label}>
+                            <span title={row.label}>
+                                {row.label || "(not set)"}
+                                {key === "cost" && (
+                                    <small>
+                                        {number(row.current.clicks)} clicks ·{" "}
+                                        {number(row.current.conversions)}{" "}
+                                        {service === "meta_ads"
+                                            ? "results"
+                                            : "conversions"}
+                                        {row.current.cost_per_conversion !==
+                                            null &&
+                                            " · " +
+                                                show(
+                                                    "cost",
+                                                    row.current
+                                                        .cost_per_conversion,
+                                                    currency,
+                                                ) +
+                                                " each"}
+                                    </small>
+                                )}
+                                {key === "clicks" && (
+                                    <small>
+                                        {number(row.current.impressions)}{" "}
+                                        impressions · position{" "}
+                                        {show(
+                                            "position",
+                                            row.current.average_position,
+                                        )}
+                                    </small>
+                                )}
+                                {key === "sessions" && (
+                                    <small>
+                                        {show(
+                                            "engaged_percent",
+                                            row.current.engaged_percent,
+                                        )}{" "}
+                                        engaged ·{" "}
+                                        {number(row.current.key_events)} key
+                                        events
+                                    </small>
+                                )}
+                                {key === "events" &&
+                                    list.title === "Event" &&
+                                    row.current.key_events > 0 && (
+                                        <small>Key event</small>
+                                    )}
+                            </span>
+                            <b>{show(key, row.current[key], currency)}</b>
+                            <Change
+                                name={key}
+                                now={row.current[key]}
+                                before={row.previous?.[key]}
+                            />
+                        </li>
+                    ))}
+                </ol>
+            ) : (
+                <p>
+                    {find
+                        ? "Nothing found."
+                        : "Nothing recorded in this period."}
+                </p>
+            )}
+            {!find && list.rows.length > 8 && (
+                <button
+                    type="button"
+                    className="me-more"
+                    aria-expanded={all}
+                    onClick={() => setAll(!all)}
+                >
+                    {all
+                        ? "Show less"
+                        : `Show ${list.rows.length === 50 ? "the first 50" : "all " + list.rows.length}`}
+                </button>
+            )}
+        </>
+    );
+}
+
+function Posts({ posts }) {
+    const [all, setAll] = useState(false);
+    if (!posts.length) return <p>No posts in this period.</p>;
+    return (
+        <>
+            <ol className="me-ranking me-posts">
+                {(all ? posts : posts.slice(0, 8)).map((post) => (
+                    <li key={post.id}>
+                        <span>
+                            {/^https:/.test(post.url ?? "") ? (
+                                <a
+                                    href={post.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                >
+                                    {post.text || "Post without text"}
+                                </a>
+                            ) : (
+                                post.text || "Post without text"
+                            )}
+                            <small>
+                                {day(post.published_at.slice(0, 10))} ·{" "}
+                                {(post.type ?? "post").replace(/_/g, " ")}
+                                {post.interactions !== null &&
+                                    " · " +
+                                        number(post.interactions) +
+                                        " interactions"}
+                            </small>
+                        </span>
+                        <b>{show("views", post.views)}</b>
+                        <small>views</small>
+                    </li>
+                ))}
+            </ol>
+            {posts.length > 8 && (
+                <button
+                    type="button"
+                    className="me-more"
+                    aria-expanded={all}
+                    onClick={() => setAll(!all)}
+                >
+                    {all ? "Show less" : "Show " + posts.length}
+                </button>
+            )}
+        </>
+    );
+}
+
+function Events({ events, onChoose }) {
+    const { names, chosen, trend, lists } = events;
+    return (
+        <div className="me-event">
+            <h3>Follow one event</h3>
+            <p>
+                Choose what counts for you, such as a click on the chat button
+                or a sent form.
+            </p>
+            <select
+                aria-label="Event"
+                value={chosen.label}
+                onChange={(e) => onChoose(e.target.value)}
+            >
+                {names.map(({ name, count, key }) => (
+                    <option key={name} value={name}>
+                        {name} ({number(count)}){key ? " · key event" : ""}
+                    </option>
+                ))}
+            </select>
+            <p className="me-event-count">
+                <b>{number(chosen.current.events)}</b> times{" "}
+                <Change
+                    name="events"
+                    now={chosen.current.events}
+                    before={chosen.previous?.events}
+                />
+            </p>
+            <Chart
+                key={chosen.label}
+                chart={trend}
+                name="events"
+                label={chosen.label}
+            />
+            {lists.length > 0 ? (
+                <Lists key={"l" + chosen.label} lists={lists} />
+            ) : (
+                <small>
+                    Recorded on every visit. See the lists above for where
+                    visits come from.
+                </small>
+            )}
+        </div>
+    );
+}
+
+function Source({ source, title, onEvent }) {
+    const { totals, lists = [], posts, period, asked } = source;
+    const [picked, pick] = useState(null);
+    const names = totals ? Object.keys(totals.current) : [];
+    const name = names.includes(picked)
+        ? picked
+        : (lists[0]?.metric ?? names[0]);
+    const call = (key) => NAMED[source.service]?.[key] ?? FIGURES[key];
+    const cut =
+        period && (period.from !== asked.from || period.to !== asked.to);
     return (
         <section className="me-source">
             <div className="me-heading">
@@ -139,94 +416,200 @@ function Source({ source, title }) {
                 )}
             </div>
             {source.error && <div role="alert">{source.error}</div>}
-            {!totals && !source.error && (
+            {!source.data_to && !source.error && (
                 <p>The first figures are on their way. Reload in a minute.</p>
+            )}
+            {source.data_to && !totals && (
+                <p>
+                    No figures in this period. They run from{" "}
+                    {day(source.data_from)} to {day(source.data_to)}.
+                </p>
             )}
             {totals && (
                 <>
-                    <dl className="me-figures">
-                        {Object.entries(totals.current).map(([name, value]) => (
-                            <div key={name}>
-                                <dt>
-                                    {NAMED[source.service]?.[name] ??
-                                        FIGURES[name]}
-                                </dt>
-                                <dd>
-                                    {show(name, value, money)}{" "}
-                                    <Change
-                                        name={name}
-                                        now={value}
-                                        before={totals.previous?.[name]}
-                                    />
-                                </dd>
-                            </div>
+                    <div className="me-figures">
+                        {names.map((key) => (
+                            <button
+                                key={key}
+                                type="button"
+                                aria-pressed={key === name}
+                                title={"Show " + call(key) + " in the chart"}
+                                onClick={() => pick(key)}
+                            >
+                                <span>{call(key)}</span>
+                                <b>
+                                    {show(
+                                        key,
+                                        totals.current[key],
+                                        source.currency,
+                                    )}
+                                </b>
+                                <Change
+                                    name={key}
+                                    now={totals.current[key]}
+                                    before={totals.previous?.[key]}
+                                />
+                            </button>
                         ))}
-                    </dl>
+                    </div>
                     <small>
-                        {span(source.period)}
+                        {span(period)}
                         {source.before &&
                             ", compared with " + span(source.before)}
+                        {cut &&
+                            ". The rest of the chosen period has no figures yet"}
+                        {source.no_comparison &&
+                            ". No comparison: figures start on " +
+                                day(source.data_from)}
+                        .
                     </small>
                     {HINTS[source.service] && (
                         <small className="me-hint">
                             {HINTS[source.service]}
                         </small>
                     )}
-                    {posts && (
-                        <>
-                            <h3>Latest posts</h3>
-                            <Posts posts={posts} />
-                        </>
-                    )}
-                    {lists.length > 0 && (
-                        <div className="me-actions me-source-tabs">
-                            {lists.map(({ title }, i) => (
-                                <button
-                                    key={title}
-                                    type="button"
-                                    className="me-chip"
-                                    aria-pressed={i === tab}
-                                    onClick={() => setTab(i)}
-                                >
-                                    {title}
-                                </button>
-                            ))}
-                        </div>
-                    )}
-                    {!list ? null : list.rows.length ? (
-                        <ol className="me-ranking">
-                            {list.rows.map((row) => (
-                                <li key={row.label}>
-                                    <span title={row.label}>
-                                        {row.label || "(not set)"}
-                                        {key === "cost" && (
-                                            <small>
-                                                {number(row.current.clicks)}{" "}
-                                                clicks ·{" "}
-                                                {number(
-                                                    row.current.conversions,
-                                                )}{" "}
-                                                {source.service === "meta_ads"
-                                                    ? "results"
-                                                    : "conversions"}
-                                            </small>
-                                        )}
-                                    </span>
-                                    <b>{show(key, row.current[key], money)}</b>
-                                    <Change
-                                        name={key}
-                                        now={row.current[key]}
-                                        before={row.previous?.[key]}
-                                    />
-                                </li>
-                            ))}
-                        </ol>
-                    ) : (
-                        <p>Nothing recorded in this period.</p>
+                    <Chart
+                        chart={source.trend}
+                        name={name}
+                        label={call(name)}
+                        currency={source.currency}
+                    />
+                </>
+            )}
+            {posts && source.data_to && (
+                <>
+                    <h3>Posts</h3>
+                    <Posts posts={posts} />
+                </>
+            )}
+            {totals && lists.length > 0 && (
+                <Lists
+                    lists={lists}
+                    service={source.service}
+                    currency={source.currency}
+                />
+            )}
+            {source.events && (
+                <Events events={source.events} onChoose={onEvent} />
+            )}
+        </section>
+    );
+}
+
+const RANGES = {
+    7: "Last 7 days",
+    28: "Last 28 days",
+    90: "Last 90 days",
+    365: "Last 12 months",
+    month: "This month",
+    last_month: "Last month",
+    custom: "Choose dates",
+};
+function Filter({ filter, busy, onChange }) {
+    const [dates, setDates] = useState(null);
+    const custom = dates ?? (filter.range === "custom" ? filter : null);
+    return (
+        <form
+            className="me-range"
+            aria-busy={busy}
+            onSubmit={(e) => {
+                e.preventDefault();
+                onChange({ range: "custom", from: dates.from, to: dates.to });
+                setDates(null);
+            }}
+        >
+            <label>
+                Period
+                <select
+                    value={custom ? "custom" : filter.range}
+                    onChange={(e) => {
+                        if (e.target.value === "custom")
+                            return setDates({
+                                from: filter.from ?? "",
+                                to: filter.to ?? "",
+                            });
+                        setDates(null);
+                        onChange({
+                            range: e.target.value,
+                            from: null,
+                            to: null,
+                        });
+                    }}
+                >
+                    {[
+                        "7",
+                        "28",
+                        "90",
+                        "365",
+                        "month",
+                        "last_month",
+                        "custom",
+                    ].map((key) => (
+                        <option key={key} value={key}>
+                            {RANGES[key]}
+                        </option>
+                    ))}
+                </select>
+            </label>
+            {custom && (
+                <>
+                    {[
+                        ["from", "From"],
+                        ["to", "Until"],
+                    ].map(([key, label]) => (
+                        <label key={key}>
+                            {label}
+                            <input
+                                type="date"
+                                name={key}
+                                required
+                                min={
+                                    key === "to"
+                                        ? custom.from || undefined
+                                        : undefined
+                                }
+                                value={custom[key] ?? ""}
+                                onChange={(e) =>
+                                    setDates({
+                                        from: custom.from,
+                                        to: custom.to,
+                                        [key]: e.target.value,
+                                    })
+                                }
+                            />
+                        </label>
+                    ))}
+                    {dates && (
+                        <Button type="submit" disabled={busy}>
+                            Show
+                        </Button>
                     )}
                 </>
             )}
-        </section>
+            <label>
+                Compare with
+                <select
+                    value={filter.compare}
+                    onChange={(e) => onChange({ compare: e.target.value })}
+                >
+                    <option value="previous">Period before</option>
+                    <option value="last_year">Last year</option>
+                    <option value="none">Nothing</option>
+                </select>
+            </label>
+            <label>
+                Lists show
+                <select
+                    value={filter.order}
+                    disabled={filter.compare === "none"}
+                    onChange={(e) => onChange({ order: e.target.value })}
+                >
+                    <option value="top">Highest first</option>
+                    <option value="rising">Biggest rise first</option>
+                    <option value="falling">Biggest drop first</option>
+                </select>
+            </label>
+        </form>
     );
 }
 
@@ -543,11 +926,33 @@ export function Performance(props) {
         providers,
         canConnect,
         options = {},
+        filter,
         Header,
     } = props;
     const { errors = {} } = usePage().props;
     const [busy, setBusy] = useState(false);
+    const [loading, setLoading] = useState(false);
     const open = (query) => router.get(to("performance" + query));
+    // Kept in the address, without what is the default anyway.
+    const view = (change) => {
+        const next = { ...filter, ...change };
+        const query = Object.fromEntries(
+            Object.entries(next).filter(
+                ([key, value]) =>
+                    value &&
+                    (!["from", "to"].includes(key) ||
+                        next.range === "custom") &&
+                    value !==
+                        { range: "28", compare: "previous", order: "top" }[key],
+            ),
+        );
+        router.get(to("performance"), query, {
+            preserveState: true,
+            preserveScroll: true,
+            onStart: () => setLoading(true),
+            onFinish: () => setLoading(false),
+        });
+    };
     const connect = (provider, again) =>
         provider === "meta" ? (
             <ConnectMeta again={again} />
@@ -609,8 +1014,17 @@ export function Performance(props) {
                     )}
                 </React.Fragment>
             ))}
+            {sources.some((source) => source.data_to) && (
+                <Filter
+                    key={[filter.range, filter.from, filter.to].join()}
+                    filter={filter}
+                    busy={loading}
+                    onChange={view}
+                />
+            )}
             {sources.map((source) => (
                 <Source
+                    onEvent={(event) => view({ event })}
                     key={source.id}
                     source={source}
                     title={services[source.service]}

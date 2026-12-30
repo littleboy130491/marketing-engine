@@ -1218,15 +1218,30 @@
 .me-figures {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 16px;
-    margin: 4px 0 14px;
+    gap: 4px;
+    margin: 4px -12px 10px;
 }
-.me-figures dt {
+.me-figures button {
+    display: block;
+    padding: 10px 12px;
+    border: 1px solid transparent;
+    border-radius: var(--round-control);
+    text-align: left;
+}
+.me-figures button:hover {
+    border-color: var(--edge);
+}
+.me-figures button[aria-pressed="true"] {
+    border-color: var(--edge);
+    background: var(--soft);
+}
+.me-figures span {
     font-size: 13px;
     color: var(--ink-muted);
 }
-.me-figures dd {
-    margin: 4px 0 0;
+.me-figures b {
+    display: block;
+    margin-top: 4px;
     font-size: 21px;
     white-space: nowrap;
     font-weight: 600;
@@ -1343,4 +1358,97 @@
 }
 .me-token + .me-actions {
     margin-top: 22px;
+}
+.me-range {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+    align-items: end;
+    margin-bottom: 20px;
+}
+.me .me-range label {
+    margin: 0;
+}
+.me-range[aria-busy="true"] ~ .me-source {
+    opacity: 0.5;
+}
+.me-chart {
+    margin: 18px 0 0;
+}
+.me-chart figcaption {
+    min-height: 20px;
+    font-size: 13px;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+.me-chart figcaption b {
+    color: var(--foreground);
+}
+.me-chart svg {
+    display: block;
+    width: 100%;
+    height: 150px;
+    margin-top: 8px;
+    overflow: visible;
+    cursor: crosshair;
+    touch-action: pan-y;
+}
+.me-chart path {
+    fill: none;
+    vector-effect: non-scaling-stroke;
+}
+.me-chart-now {
+    stroke: var(--foreground);
+    stroke-width: 2;
+    stroke-linejoin: round;
+}
+.me-chart-before {
+    stroke: var(--ink-muted);
+    stroke-width: 1.5;
+    stroke-dasharray: 4 4;
+    opacity: 0.6;
+}
+.me-chart-base,
+.me-chart-at {
+    stroke: var(--edge);
+    stroke-width: 1;
+}
+.me-chart-at {
+    stroke: var(--ink-muted);
+}
+.me-chart-ends {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+}
+.me .me-find {
+    max-width: 320px;
+    margin: 10px 0 4px;
+}
+.me-event {
+    margin-top: 28px;
+    padding-top: 22px;
+    border-top: 1px solid var(--edge);
+}
+.me-source .me-event h3 {
+    margin-top: 0;
+}
+.me-event > select {
+    max-width: 420px;
+}
+.me-event-count {
+    margin: 14px 0 0;
+}
+.me-event-count b {
+    font-size: 21px;
+    color: var(--foreground);
+}
+@container (max-width: 490px) {
+    .me-range {
+        grid-template-columns: 1fr 1fr;
+    }
+    .me-range > label:first-child,
+    .me-range > button {
+        grid-column: 1 / -1;
+    }
 }

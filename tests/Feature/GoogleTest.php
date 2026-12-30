@@ -63,7 +63,16 @@ class GoogleTest extends TestCase
 
                 return Http::response(['results' => $rows] + (isset($request['pageToken']) ? [] : ['nextPageToken' => 'p2']));
             },
-            'analyticsdata.googleapis.com/*' => fn ($request) => Http::response(['rows' => [['dimensionValues' => array_slice([['value' => str_replace('-', '', $request['dateRanges'][0]['endDate'])], ['value' => 'google / organic']], 0, count($request['dimensions'])), 'metricValues' => array_map(fn () => ['value' => '3'], $request['metrics'])]]]),
+            'analyticsdata.googleapis.com/*' => function ($request) {
+                $event = in_array(['name' => 'eventName'], $request['dimensions'], true);
+                $rows = [];
+                foreach ($event ? ['JoinChat', 'form_submit'] : ['google / organic'] as $label) {
+                    $rows[] = ['dimensionValues' => array_slice([['value' => str_replace('-', '', $request['dateRanges'][0]['endDate'])], ['value' => $label], ['value' => 'google / cpc']], 0, count($request['dimensions'])),
+                        'metricValues' => array_map(fn ($metric) => ['value' => $label === 'form_submit' ? ($metric['name'] === 'keyEvents' ? '0' : '9') : '3'], $request['metrics'])];
+                }
+
+                return Http::response(['rows' => $rows]);
+            },
         ]);
     }
 
@@ -134,6 +143,52 @@ class GoogleTest extends TestCase
         $source = $this->source(['service' => 'google_ads', 'external_id' => '2223334444', 'timezone' => 'Asia/Jakarta']);
         SyncPerformanceSource::dispatch($source->id);
         $this->assertStringContainsString('GOOGLE_ADS_API_VERSION', $source->fresh()->error);
+    }
+
+    public function test_every_event_is_kept_with_where_it_came_from(): void
+    {
+        $this->fakeGoogle();
+        $this->connect();
+        $this->post('/admin/marketing/performance/google/choose', ['analytics' => 'properties/1'])->assertSessionHasNoErrors();
+        $source = PerformanceSource::sole();
+        $last = ['from' => '2026-12-29', 'to' => '2026-12-29'];
+        $this->assertSame([['label' => 'form_submit', 'current' => ['events' => 9, 'key_events' => 0.0]], ['label' => 'JoinChat', 'current' => ['events' => 3, 'key_events' => 3.0]]], Performance::rows($source, 'event', $last));
+        $this->assertSame([['label' => 'google / cpc', 'current' => ['events' => 9, 'key_events' => 0.0]]], Performance::rows($source, 'event_source', $last, event: 'form_submit'));
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'analyticsdata') && count($request['dimensions']) === 3 && in_array('page_view', $request['dimensionFilter']['notExpression']['filter']['inListFilter']['values'], true));
+
+        // The page opens with the key event, and any other can be chosen. One that is gone falls back.
+        $events = fn (string $query) => data_get($this->get('/admin/marketing/performance?'.$query)->assertOk()->viewData('page'), 'props.sources.0.events');
+        $this->assertSame('JoinChat', $events('')['chosen']['label']);
+        $this->assertSame(['form_submit', 9], [$events('range=7&event=form_submit')['chosen']['label'], $events('range=7&event=form_submit')['chosen']['current']['events']]);
+        $this->assertSame('JoinChat', $events('event=gone')['chosen']['label']);
+    }
+
+    public function test_the_page_shows_any_period(): void
+    {
+        $source = $this->source(['data_from' => '2026-10-15', 'data_to' => '2026-12-28']);
+        for ($day = strtotime('2026-10-15'); $day <= strtotime('2026-12-28'); $day += 86400) {
+            DB::table('performance_daily')->insert(['source_id' => $source->id, 'report' => 'total', 'date' => gmdate('Y-m-d', $day), 'clicks' => 1, 'impressions' => 10, 'position' => 2]);
+        }
+        $view = fn (string $query) => data_get($this->actingAs($this->admin)->get('/admin/marketing/performance?'.$query)->assertOk()->viewData('page'), 'props.sources.0');
+        $dates = fn (?array $period) => $period ? implode(' ', $period) : null;
+
+        $this->assertSame(['2026-12-22 2026-12-28', '2026-12-15 2026-12-21'], [$dates($view('range=7')['period']), $dates($view('range=7')['before'])]);
+        // This month so far, against the same days of last month.
+        $this->assertSame(['2026-12-01 2026-12-28', '2026-11-01 2026-11-28'], [$dates($view('range=month')['period']), $dates($view('range=month')['before'])]);
+        $november = $view('range=last_month');
+        $this->assertSame(['2026-11-01 2026-11-30', null, true, 30], [$dates($november['period']), $dates($november['before']), $november['no_comparison'], $november['totals']['current']['clicks']]);
+        $custom = $view('range=custom&from=2026-12-24&to=2027-01-05');
+        $this->assertSame(['2026-12-24 2026-12-28', 5, 5], [$dates($custom['period']), $custom['totals']['current']['clicks'], count($custom['trend']['now'])]);
+        $this->assertArrayNotHasKey('totals', $view('range=custom&from=2025-01-01&to=2025-02-01'));
+        // A long period comes in whole weeks: the cut ones at the edges are left out.
+        $source->update(['data_from' => '2026-06-01']);
+        $long = $view('range=365')['trend'];
+        $this->assertSame(['week', '2026-06-01', [7]], [$long['interval'], $long['now'][0]['start'], array_values(array_unique(array_column($long['now'], 'days')))]);
+        $this->assertSame('2026-12-21', end($long['now'])['start']);
+        $this->assertNull($view('range=7&compare=none')['before']);
+        foreach (['range=custom&from=2026-12-24', 'range=custom&from=2026-12-24&to=2026-12-01', 'range=x&compare[]=1&order=9&event[]=2', 'range=custom&from=2026-99-99&to=2026-99-99'] as $odd) {
+            $this->assertSame('2026-12-01 2026-12-28', $dates($view($odd)['period']), $odd);
+        }
     }
 
     public function test_a_forged_or_refused_sign_in_changes_nothing(): void
@@ -233,6 +288,21 @@ class GoogleTest extends TestCase
         $this->assertStringContainsString('not available', $call(['source' => 'search_console', 'report' => 'landing']));
         $this->assertStringContainsString('no data yet', $call(['source' => 'analytics']));
         $this->assertStringContainsString('not available', $call(['source' => 'search_console', 'metric' => 'cost']));
+
+        // One event: how often, from where, and over time with the empty days as zero.
+        $web = $this->source(['service' => 'analytics', 'external_id' => 'p', 'data_from' => '2026-10-01', 'data_to' => '2026-12-28']);
+        foreach (['2026-12-01' => 4, '2026-12-03' => 6] as $date => $count) {
+            DB::table('performance_daily')->insert(['source_id' => $web->id, 'report' => 'event', 'date' => $date, 'label' => 'form_submit', 'events' => $count, 'key_events' => 0]);
+            DB::table('performance_daily')->insert(['source_id' => $web->id, 'report' => 'event_source', 'date' => $date, 'label' => 'form_submit', 'detail' => 'google / cpc', 'events' => $count, 'key_events' => 0]);
+        }
+        $december = ['source' => 'analytics', 'from' => '2026-12-01', 'to' => '2026-12-03'];
+        $this->assertSame(['form_submit', 10], [$call($december + ['report' => 'event'])['rows'][0]['label'], $call($december + ['report' => 'event'])['rows'][0]['current']['events']]);
+        $this->assertSame('google / cpc', $call($december + ['report' => 'event_source', 'event' => 'form_submit'])['rows'][0]['label']);
+        $this->assertSame([4, 0, 6], array_column($call($december + ['report' => 'event', 'label' => 'form_submit', 'trend' => 'day'])['trend'], 'events'));
+        $this->assertSame([4, 0, 6], array_column($call($december + ['report' => 'event_source', 'event' => 'form_submit', 'label' => 'google / cpc', 'trend' => 'day'])['trend'], 'events'));
+        $this->assertStringContainsString('needs event', $call($december + ['report' => 'event_source']));
+        $this->assertStringContainsString('every visit', $call($december + ['report' => 'event_page', 'event' => 'page_view']));
+        $this->assertStringContainsString('needs label', $call($december + ['report' => 'event', 'trend' => 'day']));
         $ads = $this->source(['service' => 'google_ads', 'external_id' => '1', 'currency' => 'IDR', 'data_from' => '2026-10-01', 'data_to' => '2026-12-28']);
         foreach (['Brand' => [100, 1], 'Generic' => [50, 9]] as $campaign => [$cost, $conversions]) {
             DB::table('performance_daily')->insert(['source_id' => $ads->id, 'report' => 'campaign', 'date' => '2026-12-10', 'label' => $campaign, 'cost' => $cost, 'clicks' => 5, 'impressions' => 50, 'conversions' => $conversions]);

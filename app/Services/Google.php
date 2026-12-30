@@ -24,6 +24,9 @@ class Google
 
     private const MAX_PAGES = 4;
 
+    /** Events that Analytics and Tag Manager record by themselves on every visit. */
+    public const EVERY_VISIT = ['page_view', 'session_start', 'first_visit', 'user_engagement', 'gtm.js', 'gtm.dom', 'gtm.load'];
+
     private ?string $token = null;
 
     public static function oauthReady(): bool
@@ -227,16 +230,22 @@ class Google
     private function analytics(string $property, string $from, string $to): array
     {
         $visits = ['sessions', 'engagedSessions', 'keyEvents'];
+        $events = ['eventCount', 'keyEvents'];
         $reports = [];
-        foreach (['total' => [null, $visits], 'source' => ['sessionSourceMedium', $visits], 'landing' => ['landingPage', $visits], 'event' => ['eventName', ['keyEvents']]] as $report => [$dimension, $metrics]) {
+        foreach ([
+            'total' => [[], $visits], 'source' => [['sessionSourceMedium'], $visits], 'channel' => [['sessionDefaultChannelGroup'], $visits], 'landing' => [['landingPage'], $visits],
+            'device' => [['deviceCategory'], $visits], 'city' => [['city'], $visits],
+            'event' => [['eventName'], $events], 'event_source' => [['eventName', 'sessionSourceMedium'], $events], 'event_page' => [['eventName', 'landingPage'], $events],
+        ] as $report => [$dimensions, $metrics]) {
             $body = [
                 'dateRanges' => [['startDate' => $from, 'endDate' => $to]],
-                'dimensions' => array_map(fn ($name) => ['name' => $name], array_filter(['date', $dimension])),
+                'dimensions' => array_map(fn ($name) => ['name' => $name], ['date', ...$dimensions]),
                 'metrics' => array_map(fn ($name) => ['name' => $name], $metrics),
                 'limit' => 100000,
             ];
-            if ($report === 'event') {
-                $body['metricFilter'] = ['filter' => ['fieldName' => 'keyEvents', 'numericFilter' => ['operation' => 'GREATER_THAN', 'value' => ['doubleValue' => 0]]]];
+            if (count($dimensions) === 2) {
+                // These come with every visit, so where they came from is what the other lists say.
+                $body['dimensionFilter'] = ['notExpression' => ['filter' => ['fieldName' => 'eventName', 'inListFilter' => ['values' => self::EVERY_VISIT]]]];
             }
             $rows = [];
             foreach ($this->post('https://analyticsdata.googleapis.com/v1beta/'.$property.':runReport', $body)['rows'] ?? [] as $row) {
@@ -244,12 +253,14 @@ class Google
                 $rows[] = [
                     'date' => preg_replace('/^(\d{4})(\d\d)(\d\d)$/', '$1-$2-$3', $row['dimensionValues'][0]['value']),
                     'label' => $row['dimensionValues'][1]['value'] ?? '',
+                    'detail' => mb_substr($row['dimensionValues'][2]['value'] ?? '', 0, 1000),
                     'sessions' => isset($value['sessions']) ? (int) $value['sessions'] : null,
                     'engaged_sessions' => isset($value['engagedSessions']) ? (int) $value['engagedSessions'] : null,
                     'key_events' => (float) $value['keyEvents'],
+                    'events' => isset($value['eventCount']) ? (int) $value['eventCount'] : null,
                 ];
             }
-            $reports[$report] = $this->best($rows, ['sessions', 'key_events']);
+            $reports[$report] = $this->best($rows, $metrics === $events ? ['key_events', 'events'] : ['sessions', 'key_events']);
         }
 
         return $reports;

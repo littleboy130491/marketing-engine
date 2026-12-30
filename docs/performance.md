@@ -1,8 +1,20 @@
 # Performance
 
-**Marketing → Performance** keeps daily figures of search, website, ads and social media in the app's own database. People see the last 28 days next to the 28 days before. Agents read the same figures through the `marketing_performance` tool and can ask for any period.
+**Marketing → Performance** keeps daily figures of search, website, ads and social media in the app's own database. People choose a period and compare it with the one before or with last year. Agents read the same figures through the `marketing_performance` tool and can ask for any period.
 
 To connect: [Google](connect-google.md), [Meta](connect-meta.md).
+
+## Using the page
+
+| Control | What it does |
+| --- | --- |
+| Period | The last 7, 28 or 90 days, 12 months, this month, last month, or dates you choose. "Last … days" counts back from the last day a source has figures for |
+| Compare with | The period before, last year, or nothing. *This month* is compared with the same days of last month, whole months with whole months. *Last year* is 364 days earlier, so weekdays match |
+| Lists show | The highest first, or what rose or dropped most |
+| A figure | Choose one to see it in the chart. The dashed line is the compared period. Point at the chart to read a day |
+| Follow one event | How often one Analytics event happened, over time, by source and by landing page |
+
+The view is in the address, so you can bookmark or share it. If the compared period isn't fully covered, there is no comparison, and the page says so. Periods longer than three months are drawn by full week.
 
 ## When figures are read
 
@@ -44,7 +56,11 @@ Lists: search queries and pages. Google leaves out rare queries, so they add up 
 | Engaged sessions | Share of visits longer than 10 seconds, with a key event, or with two or more pages |
 | Key events | What the property marks as important, such as a click on the chat button |
 
-Lists: source / medium, landing page, key event.
+Lists: source / medium, channel, landing page, device, city, event.
+
+**Events.** Every event Analytics records is kept, not only the key events. For each one you also see the source / medium and the landing page of the visits it happened in. Events that come with every visit, such as `page_view`, have no such breakdown. The number is how often it happened, not how many people did it. One action can fire several events, so don't add different events up.
+
+To let an agent judge results by an event, tell it which one: "Measure by `JoinChat`" or "compare sent forms by source". For a lasting rule, write it under **Business → Your taste & preferences**.
 
 ### Google Ads
 
@@ -94,6 +110,9 @@ Each post has its figures **so far**, not per day. An older post had more time t
 | Which campaigns lost results in November? | `{"source": "meta_ads", "report": "campaign", "from": "2026-11-01", "to": "2026-11-30", "metric": "conversions", "order": "falling"}` |
 | Which searches bring more visitors than last year? | `{"source": "search_console", "report": "query", "compare": "last_year", "order": "rising"}` |
 | Which posts got the most saves? | `{"source": "instagram", "report": "post", "metric": "saves"}` |
+| Which events are recorded? | `{"source": "analytics", "report": "event"}` |
+| What brings chats? | `{"source": "analytics", "report": "event_source", "event": "JoinChat"}` |
+| How did chats develop? | `{"source": "analytics", "report": "event", "label": "JoinChat", "trend": "week"}` |
 | How did sessions develop? | `{"source": "analytics", "from": "2026-01-01", "to": "2026-12-28", "trend": "month"}` |
 
 The tool says when a period isn't fully covered, instead of showing missing days as zero. Agents can't connect, disconnect or start a sync, and can't change anything at Google or Meta.

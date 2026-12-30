@@ -22,12 +22,15 @@ class PerformanceSource extends Model
         'meta' => ['meta_ads', 'instagram', 'facebook'],
     ];
 
+    /** Where one event came from. They need the name of the event. */
+    public const EVENT_DETAILS = ['event_source' => 'Source / medium', 'event_page' => 'Landing page'];
+
     public const SOCIAL = ['instagram', 'facebook'];
 
     /** What can be asked per service, and the label each row then has. Posts are kept apart, see PerformancePost. */
     public const REPORTS = [
         'search_console' => ['total' => null, 'query' => 'Search query', 'page' => 'Page'],
-        'analytics' => ['total' => null, 'source' => 'Source / medium', 'landing' => 'Landing page', 'event' => 'Key event'],
+        'analytics' => ['total' => null, 'source' => 'Source / medium', 'channel' => 'Channel', 'landing' => 'Landing page', 'device' => 'Device', 'city' => 'City', 'event' => 'Event', 'event_source' => null, 'event_page' => null],
         'google_ads' => ['total' => null, 'campaign' => 'Campaign', 'search_term' => 'Search term', 'keyword' => 'Keyword', 'conversion' => 'Conversion action'],
         'meta_ads' => ['total' => null, 'campaign' => 'Campaign', 'ad' => 'Ad', 'result' => 'Type of result', 'action' => 'Every action'],
         'instagram' => ['total' => null, 'post' => null],

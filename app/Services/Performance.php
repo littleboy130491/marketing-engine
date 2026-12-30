@@ -10,11 +10,11 @@ use Illuminate\Support\Facades\DB;
 /** Adds up the stored daily figures and compares periods. */
 class Performance
 {
-    public const METRICS = ['search_console' => ['clicks', 'impressions'], 'analytics' => ['sessions', 'engaged_sessions', 'key_events'], 'google_ads' => ['cost', 'clicks', 'impressions', 'conversions'],
+    public const METRICS = ['search_console' => ['clicks', 'impressions'], 'analytics' => ['sessions', 'engaged_sessions', 'key_events', 'events'], 'google_ads' => ['cost', 'clicks', 'impressions', 'conversions'],
         'meta_ads' => ['cost', 'clicks', 'impressions', 'conversions'], 'instagram' => ['views', 'interactions', 'profile_views', 'clicks'], 'facebook' => ['views', 'interactions', 'profile_views']];
 
     /** Lists that only count one thing. */
-    private const COUNTS = ['event' => 'key_events', 'conversion' => 'conversions', 'result' => 'conversions', 'action' => 'conversions'];
+    private const COUNTS = ['event' => 'events', 'event_source' => 'events', 'event_page' => 'events', 'conversion' => 'conversions', 'result' => 'conversions', 'action' => 'conversions'];
 
     /** What rows are ranked and compared by, unless asked otherwise. */
     public static function main(string $service, string $report = 'total'): string
@@ -54,6 +54,30 @@ class Performance
         return $source->data_from && $source->data_from <= $period['from'] && $source->data_to >= $period['to'];
     }
 
+    /** What can be ranked, compared and asked for. */
+    public static function metrics(string $service, string $report): array
+    {
+        return match (true) {
+            self::isEvent($report) => ['events', 'key_events'],
+            isset(self::COUNTS[$report]) => [self::COUNTS[$report]],
+            $service === 'analytics' => ['sessions', 'engaged_sessions', 'key_events'],
+            default => self::METRICS[$service],
+        };
+    }
+
+    private static function isEvent(string $report): bool
+    {
+        return in_array($report, ['event', 'event_source', 'event_page'], true);
+    }
+
+    /** The part of a period that has figures, or null. */
+    public static function covered(PerformanceSource $source, array $period): ?array
+    {
+        $part = ['from' => max($period['from'], $source->data_from), 'to' => min($period['to'], $source->data_to)];
+
+        return $source->data_from && $part['from'] <= $part['to'] ? $part : null;
+    }
+
     public static function totals(PerformanceSource $source, array $period, ?array $before = null): array
     {
         $totals = self::rows($source, 'total', $period, $before, limit: 1)[0] ?? ['current' => self::figures($source->service, null)];
@@ -71,7 +95,7 @@ class Performance
     }
 
     /** @return list<array<string, mixed>> */
-    public static function rows(PerformanceSource $source, string $report, array $period, ?array $before = null, ?string $contains = null, string $order = 'top', int $limit = 25, ?string $metric = null): array
+    public static function rows(PerformanceSource $source, string $report, array $period, ?array $before = null, ?string $contains = null, string $order = 'top', int $limit = 25, ?string $metric = null, ?string $event = null): array
     {
         $main = $metric ?? self::main($source->service, $report);
         $second = match (true) {
@@ -79,7 +103,9 @@ class Performance
             $source->social() => 'interactions',
             default => 'impressions',
         };
-        $query = DB::table('performance_daily')->where('source_id', $source->id)->where('report', $report)->groupBy('label')->select('label');
+        $query = DB::table('performance_daily')->where('source_id', $source->id)->where('report', $report);
+        // For one event, the rows are the places it came from.
+        $event === null ? $query->groupBy('label')->select('label') : $query->where('label', $event)->groupBy('detail')->select('detail as label');
         $query->where(function (Builder $q) use ($period, $before) {
             $q->whereBetween('date', [$period['from'], $period['to']]);
             if ($before) {
@@ -87,7 +113,7 @@ class Performance
             }
         });
         if (filled($contains)) {
-            $query->whereRaw('instr(lower(label), lower(?)) > 0', [$contains]);
+            $query->whereRaw('instr(lower('.($event === null ? 'label' : 'detail').'), lower(?)) > 0', [$contains]);
         }
         foreach (['now' => $period, 'before' => $before] as $name => $range) {
             if (! $range) {
@@ -110,7 +136,7 @@ class Performance
             default => $query->orderByRaw("coalesce(now_$main, 0) desc"),
         };
 
-        return $query->orderByRaw("coalesce(now_$second, 0) desc")->orderBy('label')->limit($limit)->get()->map(function ($row) use ($source, $report, $before, $main) {
+        return $query->orderByRaw("coalesce(now_$second, 0) desc")->orderBy($event === null ? 'label' : 'detail')->limit($limit)->get()->map(function ($row) use ($source, $report, $before, $main) {
             $now = self::figures($source->service, $row, 'now', $report);
             $result = $report === 'total' ? [] : ['label' => $row->label];
             $result['current'] = $now;
@@ -123,29 +149,54 @@ class Performance
         })->all();
     }
 
-    /** @return list<array<string, mixed>> */
-    public static function trend(PerformanceSource $source, array $period, string $interval, string $report = 'total', ?string $label = null): array
+    /**
+     * Figures per day, week or month. A day without a row had nothing to count, except for social media, where it is unknown.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function trend(PerformanceSource $source, array $period, string $interval, string $report = 'total', ?string $label = null, ?string $event = null): array
     {
-        $rows = DB::table('performance_daily')->where('source_id', $source->id)->where('report', $report)->when($label !== null, fn ($q) => $q->where('label', $label))
+        $period = self::covered($source, $period);
+        if (! $period) {
+            return [];
+        }
+        $rows = DB::table('performance_daily')->where('source_id', $source->id)->where('report', $report)
+            ->when($event !== null, fn ($q) => $q->where('label', $event))
+            ->when($label !== null, fn ($q) => $q->where($event === null ? 'label' : 'detail', $label))
             ->whereBetween('date', [$period['from'], $period['to']])->orderBy('date')->get();
-
-        return $rows->groupBy(fn ($row) => match ($interval) {
-            'month' => substr($row->date, 0, 7),
-            'week' => Carbon::parse($row->date)->startOfWeek()->toDateString(),
-            default => substr($row->date, 0, 10),
-        })->map(function ($group, $start) use ($source) {
+        $start = fn (string $date) => match ($interval) {
+            'month' => substr($date, 0, 7),
+            'week' => Carbon::parse($date)->startOfWeek()->toDateString(),
+            default => substr($date, 0, 10),
+        };
+        $groups = $rows->groupBy(fn ($row) => $start($row->date));
+        $steps = [];
+        for ($day = Carbon::parse($period['from']); $day->toDateString() <= $period['to']; $day->addDay()) {
+            $steps[$start($day->toDateString())] = ($steps[$start($day->toDateString())] ?? 0) + 1;
+        }
+        $result = [];
+        foreach ($steps as $step => $days) {
+            $group = $groups->get($step, collect());
+            if ($source->social() && $group->isEmpty()) {
+                continue;
+            }
             $sum = (object) array_map(fn ($metric) => $group->whereNotNull($metric)->isEmpty() ? null : $group->sum($metric), array_combine(self::METRICS[$source->service], self::METRICS[$source->service]));
             $sum->position = $group->sum(fn ($row) => $row->position * $row->impressions);
             $sum->reach = $group->avg('reach');
+            $result[] = ['start' => (string) $step, 'days' => $source->social() ? $group->pluck('date')->unique()->count() : $days] + self::figures($source->service, $sum, '', $report)
+                + ($source->social() ? ['followers' => $group->whereNotNull('followers')->last()?->followers] : []);
+        }
 
-            return ['start' => (string) $start, 'days' => $group->pluck('date')->unique()->count()] + self::figures($source->service, $sum) + ($source->social() ? ['followers' => $group->whereNotNull('followers')->last()?->followers] : []);
-        })->values()->all();
+        return $result;
     }
 
     private static function figures(string $service, ?object $row, string $prefix = '', string $report = 'total'): array
     {
         $get = fn (string $key) => $row->{$prefix === '' ? $key : $prefix.'_'.$key} ?? 0;
         // These lists only count events: the other figures would read as zero.
+        if (self::isEvent($report)) {
+            return ['events' => (int) $get('events'), 'key_events' => round((float) $get('key_events'), 1)];
+        }
         if (isset(self::COUNTS[$report])) {
             return [self::COUNTS[$report] => round((float) $get(self::COUNTS[$report]), 1)];
         }

@@ -167,7 +167,7 @@ Review status and editorial status are independent. New insights default to Acti
 | source | report |
 | --- | --- |
 | search_console | total, query, page |
-| analytics | total, source, landing, event |
+| analytics | total, source, channel, landing, device, city, event, event_source, event_page |
 | google_ads | total, campaign, search_term, keyword, conversion |
 | meta_ads | total, campaign, ad, result, action |
 | instagram, facebook | total, post |
@@ -175,6 +175,12 @@ Review status and editorial status are independent. New insights default to Acti
 ```json
 {"source": "meta_ads", "report": "campaign", "from": "2026-11-01", "to": "2026-11-30", "metric": "conversions", "order": "falling"}
 ```
+
+**Measuring by an event.** When the user names one, such as a chat click or a sent form:
+
+1. `{"source": "analytics", "report": "event"}` lists every recorded event. Find the exact name. If two could be meant, ask.
+2. `{"source": "analytics", "report": "event_source", "event": "JoinChat"}` shows which source / medium brings it, `event_page` which landing page. Divide by the sessions of the same source or page to compare rates.
+3. `{"source": "analytics", "report": "event", "label": "JoinChat", "trend": "week"}` shows it over time. `label` works for a row of any report, such as a campaign or query.
 
 Rules for using them:
 
