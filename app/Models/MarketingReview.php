@@ -6,6 +6,7 @@ use App\Services\AdditionalFields;
 use App\Services\Editorial;
 use App\Services\ProfileLinks;
 use App\Services\Strategy;
+use App\Services\Taste;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -143,6 +144,7 @@ class MarketingReview extends Model
         }
         $data = $changes + $base;
         $label = $data['company'] ?? $data['title'] ?? $data['name'];
+        Taste::refuseRejected($kind, $record?->id, $label, $data, $changes);
         $key = self::pendingKey($kind, $record?->id, $label);
         $review = self::firstOrCreate(['pending_key' => $key], ['kind' => $kind, 'record_id' => $record?->id, 'subject' => $label, 'original' => $base, 'changes' => $changes, 'reason' => $args['reason'], 'agent' => app(TokenScope::class)->token?->name ?? 'Local MCP', 'author_id' => auth()->id()]);
         if (! $review->wasRecentlyCreated && $review->getAttribute('changes') != $changes) {
@@ -187,6 +189,9 @@ class MarketingReview extends Model
                 // Older proposals predate these nullable columns.
                 if ($original) {
                     $original += ['additional_fields' => null];
+                }
+                if ($original && $review->kind === 'business') {
+                    $original += ['preferences' => null];
                 }
                 if ($original && in_array($review->kind, ['business', 'prospects', 'competitors'], true)) {
                     $original += ['website' => null, 'links' => null];

@@ -36,6 +36,21 @@ People who sign in with OAuth can approve without opening the panel. The agent s
 
 Returned work comes back with feedback for another version. Rejected work is final for the agent; a person can move it back to pending under Reviews.
 
+## Learning what the user likes
+
+`marketing_context` returns `taste`. Read it before proposing anything:
+
+| Part | Holds |
+| --- | --- |
+| preferences | The user's own rules, from the business profile. Follow them |
+| rejected | The last 30 rejected proposals with the reason, and `rejected_total`. Older ones: `marketing_reviews` with `{"status": "rejected"}` |
+| asked_to_change | Feedback on returned work |
+| edited_before_approving | What the user changed before approving: proposed and saved text |
+
+The server refuses a proposal that was rejected before: the same name, website or e-mail address for something new, or the same change to a saved record. It can't recognize a reworded idea. That is up to you: avoid anything that resembles rejected work. `research_companies` marks rejected companies with `rejected_before`; skip them.
+
+When three or more decisions share a reason that `preferences` lacks, or the user states a preference, propose adding it with `propose_business`. Keep the existing lines, add one short rule, and name the reviews it comes from. It counts once the user approves it.
+
 ## Agent quick start
 
 Call `marketing_docs` with `{}` for this guide, or use `resources/read` with URI `marketing://docs/guide`. For the current description, required arguments, choices and schema of any tool, call `marketing_docs` with its exact name, for example `{"tool":"propose_insight"}`. Only registered marketing tools are accepted. Use `tools/list` and `prompts/list` for discovery.

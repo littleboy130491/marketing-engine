@@ -24,12 +24,41 @@ const labels = {
 };
 const humanize = (key) =>
     key.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
-const REASONS = [
-    "Not relevant",
-    "Weak evidence",
-    "Already known",
-    "Not a priority now",
-];
+const REASONS = {
+    prospects: [
+        "Wrong industry",
+        "Too small for us",
+        "Too big for us",
+        "Wrong location",
+        "Weak evidence",
+        "Already in contact",
+    ],
+    competitors: [
+        "Not a real competitor",
+        "Different market",
+        "Weak evidence",
+        "Already known",
+    ],
+    content_ideas: [
+        "Not our style",
+        "Too generic",
+        "Topic not relevant",
+        "Too salesy",
+        "Already covered",
+    ],
+    campaigns: [
+        "Not our style",
+        "Wrong audience",
+        "Weak offer",
+        "Not a priority now",
+    ],
+    other: [
+        "Not relevant",
+        "Weak evidence",
+        "Already known",
+        "Not a priority now",
+    ],
+};
 // Three choices; only the chosen one asks for what it needs.
 function Decision({ form, item }) {
     const [mode, setMode] = React.useState(null);
@@ -94,12 +123,12 @@ function Decision({ form, item }) {
                     </h2>
                     <p>
                         {rejecting
-                            ? "Nothing is saved and the agent is told not to propose it again. You can move it back to pending later."
+                            ? "Nothing is saved, and agents can't propose it again unless you move it back to pending. Your reason teaches them what you like."
                             : "The agent reads this and can send a new version."}
                     </p>
                     {rejecting && (
                         <div className="me-actions">
-                            {REASONS.map((reason) => (
+                            {(REASONS[item.kind] ?? REASONS.other).map((reason) => (
                                 <button
                                     key={reason}
                                     type="button"
@@ -128,7 +157,7 @@ function Decision({ form, item }) {
                             required={!rejecting}
                             placeholder={
                                 rejecting
-                                    ? "Pick a reason above or write your own"
+                                    ? "Pick one above, or say it in your own words"
                                     : "e.g. Add the source and date for this number"
                             }
                             value={note}

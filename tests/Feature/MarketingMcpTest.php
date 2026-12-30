@@ -263,8 +263,8 @@ class MarketingMcpTest extends TestCase
         $this->actingAs($this->human)->get('/admin/marketing/reviews?status=rejected')->assertOk();
 
         // Not while a newer proposal for the same thing is waiting.
-        $propose();
-        $newer = MarketingReview::latest('id')->first();
+        $newer = $review->replicate()->fill(['status' => 'pending', 'pending_key' => hash('sha256', 'campaigns|same name')]);
+        $newer->save();
         $this->actingAs($this->human)->post($path.'/reopen')->assertSessionHasErrors('review');
         $this->post('/admin/marketing/reviews/'.$newer->id, ['decision' => 'rejected', 'feedback' => 'Not relevant'])->assertSessionHasNoErrors();
         $this->post($path.'/reopen')->assertSessionHasNoErrors();
@@ -273,6 +273,60 @@ class MarketingMcpTest extends TestCase
         $this->assertDatabaseHas('campaigns', ['title' => 'Same name']);
         $this->post($path.'/reopen')->assertSessionHasErrors('review');
         $this->actingAs($this->agent)->post($path.'/reopen')->assertForbidden();
+    }
+
+    public function test_rejected_work_cannot_come_back(): void
+    {
+        $prospect = fn (array $changes, bool $fail = false) => $this->tool('propose_prospect', ['reason' => 'Fits', 'changes' => $changes], $fail);
+        $reject = fn (int $id, ?string $why = null) => $this->decide($id, ['decision' => 'rejected', 'feedback' => $why])->assertSessionHasNoErrors();
+        $reject($prospect(['company' => 'PT. Hotel Melati', 'website' => 'https://www.melati.example', 'email' => 'info@melati.example'])['review_id'], 'Too small for us');
+        $reject($prospect(['company' => 'On Instagram', 'website' => 'https://instagram.com/one'])['review_id']);
+        foreach ([['company' => 'pt hotel melati'], ['company' => 'Melati Group', 'website' => 'http://melati.example/about'], ['company' => 'Other', 'email' => 'INFO@melati.example'], ['company' => 'New', 'website' => 'https://www.instagram.com/one/']] as $again) {
+            $this->assertStringContainsString('rejected this before', $prospect($again, true));
+        }
+        $this->assertStringContainsString('Too small for us', $prospect(['company' => 'PT Hotel Melati'], true));
+        // Another profile on the same platform, and the same name as something else, are fine.
+        $prospect(['company' => 'Two', 'website' => 'https://instagram.com/two']);
+        $this->tool('propose_competitor', ['reason' => 'x', 'changes' => ['company' => 'PT Hotel Melati']]);
+
+        // For a saved record only the same change is refused.
+        $saved = Account::create(['kind' => 'prospects', 'company' => 'Saved', 'stage' => 'New']);
+        $update = fn (array $changes, bool $fail = false) => $this->tool('propose_prospect', ['record_id' => $saved->id, 'version' => $this->tool('marketing_records', ['kind' => 'prospects', 'record_id' => $saved->id])['version'], 'reason' => 'x', 'changes' => $changes], $fail);
+        $reject($update(['segment' => 'Hotels', 'need' => 'SEO'])['review_id']);
+        $update(['segment' => 'Hotels'], true);
+        $update(['segment' => 'Villas', 'need' => 'SEO']);
+
+        // A refused first profile doesn't stop every later one.
+        $business = ['name' => 'Studio', 'audience' => 'Hotels', 'offer' => 'Design'];
+        $reject($this->tool('propose_business', ['reason' => 'x', 'changes' => $business])['review_id']);
+        $this->tool('propose_business', ['reason' => 'x', 'changes' => $business], true);
+        $this->tool('propose_business', ['reason' => 'x', 'changes' => ['audience' => 'Villas'] + $business]);
+    }
+
+    public function test_agents_see_the_taste_of_the_user(): void
+    {
+        $idea = fn (string $title) => $this->tool('propose_content_idea', ['reason' => 'x', 'changes' => ['title' => $title, 'angle' => 'Long angle']])['review_id'];
+        $this->decide($idea('Cheap websites'), ['decision' => 'rejected', 'feedback' => 'Too salesy'])->assertSessionHasNoErrors();
+        foreach (['A', 'B'] as $title) {
+            $this->decide($idea($title), ['decision' => 'returned', 'feedback' => 'Add a source'])->assertSessionHasNoErrors();
+        }
+        $this->decide($idea('A very long title'), ['decision' => 'approved', 'changes' => ['title' => 'Short', 'angle' => 'Long angle']])->assertSessionHasNoErrors();
+        $this->decide($idea('Unedited'), ['decision' => 'approved'])->assertSessionHasNoErrors();
+        $profile = ['name' => 'Studio', 'audience' => 'Hotels', 'offer' => 'Design', 'preferences' => 'Never lead with price.'];
+        $this->actingAs($this->human)->post('/admin/marketing/business', $profile)->assertSessionHasNoErrors();
+
+        $context = $this->tool('marketing_context');
+        $taste = $context['taste'];
+        $this->assertSame('Never lead with price.', $taste['preferences']);
+        $this->assertSame([1, 'Cheap websites', 'Too salesy'], [$taste['rejected_total'], $taste['rejected'][0]['subject'], $taste['rejected'][0]['why']]);
+        $this->assertCount(1, $taste['asked_to_change']); // the same words once
+        $this->assertSame([['title' => ['proposed' => 'A very long title', 'saved' => 'Short']]], array_column($taste['edited_before_approving'], 'edits'));
+
+        // Agents suggest a rule, the user decides.
+        $id = $this->tool('propose_business', ['record_id' => 1, 'version' => $context['business_version'], 'reason' => 'Reviews 1 to 3', 'changes' => ['preferences' => "Never lead with price.\nAlways cite a source."]])['review_id'];
+        $this->assertSame('Never lead with price.', $this->tool('marketing_context')['taste']['preferences']);
+        $this->decide($id, ['decision' => 'approved'])->assertSessionHasNoErrors();
+        $this->assertStringContainsString('cite a source', $this->tool('marketing_context')['taste']['preferences']);
     }
 
     public function test_agent_writes_and_human_edits()

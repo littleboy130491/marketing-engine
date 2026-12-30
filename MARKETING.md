@@ -54,4 +54,6 @@ In **Marketing → Content Ideas**, use **New content idea** for a standalone br
 
 Each insight says how long it holds: **Evergreen**, **Periodical** (with the period its data covers) or **Situational** (with the condition it depends on). When the check date passes, it is marked **Due for a check**. Agents still see it, marked as unconfirmed. Choose **Still true**, edit it, or add a newer insight that replaces it. Replaced and archived insights stay under **History** and agents no longer use them, except to compare periods.
 
+**Rejecting teaches.** Agents can't propose rejected work again, and they see your reasons, your feedback and the edits you make before approving. A short reason helps most. Write lasting rules under **Business → Your taste & preferences**. Agents may suggest additions there, which you approve like any other proposal.
+
 Agent submissions go to Reviews. Check source access and evidence before approving. An approved insight can support multiple ideas. An approved idea remains a brief. Publishing and campaign delivery are separate decisions. See [the agent guide](MCP.md#from-evidence-to-content) for examples and tool usage.

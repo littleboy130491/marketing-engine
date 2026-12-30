@@ -31,6 +31,9 @@ class Strategy
                 'close_rate' => ['Qualified leads that become customers (%)', '20', 'rate'],
                 'budget' => ['Acquisition budget', 'Include expected sales and marketing costs', 'money'],
                 'capacity' => ['New customers you can serve', 'Monthly delivery capacity', 'integer'],
+            ],
+            'Your taste & preferences' => [
+                'preferences' => ['What should agents do more of, less of or never?', 'One rule per line, such as: No price-led content. Prefer manufacturers over retailers. Keep titles short.', 'area'],
             ]],
         'prospects' => [
             'Qualification & supporting evidence' => [

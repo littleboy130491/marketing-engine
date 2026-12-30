@@ -937,12 +937,41 @@ var labels = {
   content_ideas: "Content idea"
 };
 var humanize = (key) => key.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
-var REASONS = [
-  "Not relevant",
-  "Weak evidence",
-  "Already known",
-  "Not a priority now"
-];
+var REASONS = {
+  prospects: [
+    "Wrong industry",
+    "Too small for us",
+    "Too big for us",
+    "Wrong location",
+    "Weak evidence",
+    "Already in contact"
+  ],
+  competitors: [
+    "Not a real competitor",
+    "Different market",
+    "Weak evidence",
+    "Already known"
+  ],
+  content_ideas: [
+    "Not our style",
+    "Too generic",
+    "Topic not relevant",
+    "Too salesy",
+    "Already covered"
+  ],
+  campaigns: [
+    "Not our style",
+    "Wrong audience",
+    "Weak offer",
+    "Not a priority now"
+  ],
+  other: [
+    "Not relevant",
+    "Weak evidence",
+    "Already known",
+    "Not a priority now"
+  ]
+};
 function Decision({ form, item }) {
   const [mode, setMode] = React5.useState(null);
   const rejecting = mode === "rejected";
@@ -994,8 +1023,8 @@ function Decision({ form, item }) {
       }
     },
     /* @__PURE__ */ React5.createElement("h2", null, rejecting ? "Reject this proposal?" : "Request changes"),
-    /* @__PURE__ */ React5.createElement("p", null, rejecting ? "Nothing is saved and the agent is told not to propose it again. You can move it back to pending later." : "The agent reads this and can send a new version."),
-    rejecting && /* @__PURE__ */ React5.createElement("div", { className: "me-actions" }, REASONS.map((reason) => /* @__PURE__ */ React5.createElement(
+    /* @__PURE__ */ React5.createElement("p", null, rejecting ? "Nothing is saved, and agents can't propose it again unless you move it back to pending. Your reason teaches them what you like." : "The agent reads this and can send a new version."),
+    rejecting && /* @__PURE__ */ React5.createElement("div", { className: "me-actions" }, (REASONS[item.kind] ?? REASONS.other).map((reason) => /* @__PURE__ */ React5.createElement(
       "button",
       {
         key: reason,
@@ -1016,7 +1045,7 @@ function Decision({ form, item }) {
         maxLength: 3e3,
         autoFocus: !rejecting,
         required: !rejecting,
-        placeholder: rejecting ? "Pick a reason above or write your own" : "e.g. Add the source and date for this number",
+        placeholder: rejecting ? "Pick one above, or say it in your own words" : "e.g. Add the source and date for this number",
         value: note,
         onChange: (e) => form.setData("feedback", e.target.value)
       }
