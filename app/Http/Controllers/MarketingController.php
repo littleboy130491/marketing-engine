@@ -53,7 +53,7 @@ class MarketingController extends Controller
             $props['pendingReviews'] = MarketingReview::whereStatus('pending')->count();
         }
         if ($page === 'reviews') {
-            $status = $request->validate(['status' => 'sometimes|in:pending,approved,returned'])['status'] ?? 'pending';
+            $status = $request->validate(['status' => 'sometimes|in:pending,approved,returned,rejected'])['status'] ?? 'pending';
             $props += ['status' => $status, 'reviews' => MarketingReview::whereStatus($status)->latest('updated_at')->orderByDesc('id')->paginate(10)->withQueryString(), 'endpoint' => url('/mcp/marketing')];
         }
         if ($page === 'overview') {

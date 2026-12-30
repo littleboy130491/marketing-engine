@@ -14,4 +14,5 @@ Route::post('campaigns/{campaign?}', [CampaignController::class, 'save']);
 Route::post('campaigns/{campaign}/outcomes', [CampaignController::class, 'outcomes']);
 Route::post('campaigns/{campaign}/launch', [CampaignController::class, 'launch'])->middleware(['can:marketing.send', 'throttle:5,1']);
 Route::post('campaigns/{campaign}/decline-launch', [CampaignController::class, 'declineLaunch'])->middleware('can:marketing.send');
+Route::post('reviews/{review}/reopen', [ReviewController::class, 'reopen']);
 Route::post('reviews/{review}', [ReviewController::class, 'decide']);

@@ -19,14 +19,170 @@ const labels = {
 };
 const humanize = (key) =>
     key.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
+const REASONS = [
+    "Not relevant",
+    "Weak evidence",
+    "Already known",
+    "Not a priority now",
+];
+// Three choices; only the chosen one asks for what it needs.
+function Decision({ form, item }) {
+    const [mode, setMode] = React.useState(null);
+    const rejecting = mode === "rejected";
+    const note = form.data.feedback;
+    const send = (decision) => {
+        form.transform((data) =>
+            decision === "approved"
+                ? { changes: data.changes, decision }
+                : { feedback: data.feedback, decision },
+        );
+        form.post(reviewUrl("/" + item.id), { preserveScroll: true });
+    };
+    const choose = (next) => {
+        form.clearErrors();
+        form.setData("feedback", "");
+        setMode(next);
+    };
+    const errors = Object.values(form.errors);
+    return (
+        <div className="me-decision">
+            {errors.length > 0 && <div role="alert">{errors.join(" ")}</div>}
+            {mode === null ? (
+                <div className="me-choices">
+                    <Button
+                        disabled={form.processing}
+                        onClick={() => send("approved")}
+                    >
+                        {form.processing
+                            ? "Saving…"
+                            : item.kind === "campaigns"
+                              ? "Approve as draft"
+                              : "Approve & save"}
+                    </Button>
+                    <Button
+                        variant="outline"
+                        disabled={form.processing}
+                        onClick={() => choose("returned")}
+                    >
+                        Request changes
+                    </Button>
+                    <Button
+                        variant="outline"
+                        className="me-danger"
+                        disabled={form.processing}
+                        onClick={() => choose("rejected")}
+                    >
+                        Reject
+                    </Button>
+                </div>
+            ) : (
+                <form
+                    className="me-answer"
+                    onKeyDown={(e) => e.key === "Escape" && choose(null)}
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        send(mode);
+                    }}
+                >
+                    <h2>
+                        {rejecting ? "Reject this proposal?" : "Request changes"}
+                    </h2>
+                    <p>
+                        {rejecting
+                            ? "Nothing is saved and the agent is told not to propose it again. You can move it back to pending later."
+                            : "The agent reads this and can send a new version."}
+                    </p>
+                    {rejecting && (
+                        <div className="me-actions">
+                            {REASONS.map((reason) => (
+                                <button
+                                    key={reason}
+                                    type="button"
+                                    className="me-chip"
+                                    aria-pressed={note === reason}
+                                    onClick={() =>
+                                        form.setData(
+                                            "feedback",
+                                            note === reason ? "" : reason,
+                                        )
+                                    }
+                                >
+                                    {reason}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                    <label>
+                        {rejecting
+                            ? "Reason (optional)"
+                            : "What should change?"}
+                        <textarea
+                            rows={rejecting ? 2 : 3}
+                            maxLength={3000}
+                            autoFocus={!rejecting}
+                            required={!rejecting}
+                            placeholder={
+                                rejecting
+                                    ? "Pick a reason above or write your own"
+                                    : "e.g. Add the source and date for this number"
+                            }
+                            value={note}
+                            onChange={(e) =>
+                                form.setData("feedback", e.target.value)
+                            }
+                        />
+                    </label>
+                    <div className="me-choices">
+                        <Button
+                            type="submit"
+                            variant={rejecting ? "destructive" : "default"}
+                            disabled={
+                                form.processing || (!rejecting && !note.trim())
+                            }
+                        >
+                            {form.processing
+                                ? "Sending…"
+                                : rejecting
+                                  ? "Reject proposal"
+                                  : "Send to agent"}
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={form.processing}
+                            onClick={() => choose(null)}
+                        >
+                            Cancel
+                        </Button>
+                    </div>
+                </form>
+            )}
+        </div>
+    );
+}
+function Reopen({ id }) {
+    const form = useForm({});
+    return (
+        <>
+            {form.errors.review && <div role="alert">{form.errors.review}</div>}
+            <Button
+                variant="outline"
+                disabled={form.processing}
+                onClick={() =>
+                    form.post(reviewUrl("/" + id + "/reopen"), {
+                        preserveScroll: true,
+                    })
+                }
+            >
+                Move back to pending
+            </Button>
+        </>
+    );
+}
 function Proposal({ item, fields }) {
     const { insightOptions } = admin.inertia.usePage().props;
     const pending = item.status === "pending";
     const form = useForm({ changes: item.changes, feedback: "" });
-    const decide = (decision) => {
-        form.transform((data) => ({ ...data, decision }));
-        form.post(reviewUrl("/" + item.id), { preserveScroll: true });
-    };
     const specs = Object.assign({}, ...Object.values(fields[item.kind]));
     return (
         <details className="me-research me-review">
@@ -160,7 +316,7 @@ function Proposal({ item, fields }) {
                                                 2,
                                                 Math.ceil(
                                                     String(proposed).length /
-                                                        70,
+                                                        45,
                                                 ),
                                             ),
                                         )}
@@ -187,48 +343,23 @@ function Proposal({ item, fields }) {
                     );
                 })}
                 {pending ? (
+                    <Decision form={form} item={item} />
+                ) : (
                     <>
-                        <label>
-                            Feedback for the agent
-                            <textarea
-                                rows="2"
-                                placeholder="Required when returning work for revision"
-                                value={form.data.feedback}
-                                onChange={(e) =>
-                                    form.setData("feedback", e.target.value)
-                                }
-                            />
-                        </label>
-                        {Object.keys(form.errors).length > 0 && (
-                            <div role="alert">
-                                {Object.values(form.errors).join(" ")}
+                        {item.feedback && (
+                            <div className="me-verdict">
+                                <b>
+                                    {item.status === "rejected"
+                                        ? "Why it was rejected"
+                                        : "Feedback"}
+                                </b>
+                                <pre>{item.feedback}</pre>
                             </div>
                         )}
-                        <div className="me-actions">
-                            <Button
-                                disabled={form.processing}
-                                onClick={() => decide("approved")}
-                            >
-                                {item.kind === "campaigns"
-                                    ? "Approve as draft"
-                                    : "Approve & save"}
-                            </Button>
-                            <Button
-                                variant="outline"
-                                disabled={form.processing}
-                                onClick={() => decide("returned")}
-                            >
-                                Return for revision
-                            </Button>
-                        </div>
+                        {item.status === "rejected" && (
+                            <Reopen id={item.id} />
+                        )}
                     </>
-                ) : (
-                    item.feedback && (
-                        <div>
-                            <b>Feedback</b>
-                            <pre>{item.feedback}</pre>
-                        </div>
-                    )
                 )}
             </section>
         </details>
@@ -253,7 +384,7 @@ export function Reviews({
                 </div>
             </header>
             <div className="me-actions me-tabs">
-                {["pending", "approved", "returned"].map((s) => (
+                {["pending", "approved", "returned", "rejected"].map((s) => (
                     <Link
                         key={s}
                         className={s === status ? "me-action" : "me-outline"}

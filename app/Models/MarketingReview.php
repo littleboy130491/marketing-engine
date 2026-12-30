@@ -135,13 +135,35 @@ class MarketingReview extends Model
         }
         $data = $changes + $base;
         $label = $data['company'] ?? $data['title'] ?? $data['name'];
-        $key = hash('sha256', $kind.'|'.($record ? 'id:'.$record->id : ($kind === 'business' ? 'new' : mb_strtolower($label))));
+        $key = self::pendingKey($kind, $record?->id, $label);
         $review = self::firstOrCreate(['pending_key' => $key], ['kind' => $kind, 'record_id' => $record?->id, 'subject' => $label, 'original' => $base, 'changes' => $changes, 'reason' => $args['reason'], 'agent' => app(TokenScope::class)->token?->name ?? 'Local MCP', 'author_id' => auth()->id()]);
         if (! $review->wasRecentlyCreated && $review->getAttribute('changes') != $changes) {
             throw ValidationException::withMessages(['changes' => "Review #{$review->id} is still pending. Check marketing_reviews before proposing another change."]);
         }
 
         return $review->refresh();
+    }
+
+    /** One pending proposal per record, or per name while there is no record yet. */
+    private static function pendingKey(string $kind, ?int $recordId, string $label): string
+    {
+        return hash('sha256', $kind.'|'.($recordId ? 'id:'.$recordId : ($kind === 'business' ? 'new' : mb_strtolower($label))));
+    }
+
+    /** Takes a rejection back: the proposal waits for a decision again. */
+    public function reopen(): void
+    {
+        DB::transaction(function () {
+            $review = self::lockForUpdate()->findOrFail($this->id);
+            if ($review->status !== 'rejected') {
+                throw ValidationException::withMessages(['review' => 'Only rejected proposals can be moved back.']);
+            }
+            $key = self::pendingKey($review->kind, $review->record_id, $review->subject);
+            if (self::where('pending_key', $key)->exists()) {
+                throw ValidationException::withMessages(['review' => 'A newer proposal for the same record is waiting. Decide on that one first.']);
+            }
+            $review->fill(['status' => 'pending', 'pending_key' => $key, 'reviewer_id' => null, 'feedback' => null])->save();
+        });
     }
 
     public function decide(array $input): void

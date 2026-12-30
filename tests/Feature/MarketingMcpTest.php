@@ -6,6 +6,7 @@ use App\Jobs\SendOutreach;
 use App\Models\Account;
 use App\Models\Business;
 use App\Models\Campaign;
+use App\Models\MarketingReview;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -183,6 +184,31 @@ class MarketingMcpTest extends TestCase
         $this->actingAs($this->human)->post($launch, $data)->assertSessionHasNoErrors();
         Queue::assertPushed(SendOutreach::class, 1);
         $ask([$one->id], true);
+    }
+
+    public function test_a_person_rejects_and_can_take_it_back(): void
+    {
+        $propose = fn () => $this->tool('propose_campaign', ['reason' => 'Test', 'changes' => ['title' => 'Same name', 'channel' => 'Ad', 'subject' => 'S', 'body' => 'B']]);
+        $propose();
+        $review = MarketingReview::sole();
+        $path = '/admin/marketing/reviews/'.$review->id;
+        $this->actingAs($this->human)->post($path, ['decision' => 'rejected'])->assertSessionHasNoErrors();
+        $this->assertSame('rejected', $review->fresh()->status);
+        $this->assertDatabaseCount('campaigns', 0);
+        $this->assertSame($review->id, $this->tool('marketing_reviews', ['status' => 'rejected'])['reviews'][0]['id']);
+        $this->actingAs($this->human)->get('/admin/marketing/reviews?status=rejected')->assertOk();
+
+        // Not while a newer proposal for the same thing is waiting.
+        $propose();
+        $newer = MarketingReview::latest('id')->first();
+        $this->actingAs($this->human)->post($path.'/reopen')->assertSessionHasErrors('review');
+        $this->post('/admin/marketing/reviews/'.$newer->id, ['decision' => 'rejected', 'feedback' => 'Not relevant'])->assertSessionHasNoErrors();
+        $this->post($path.'/reopen')->assertSessionHasNoErrors();
+        $this->assertSame('pending', $review->fresh()->status);
+        $this->post($path, ['decision' => 'approved'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('campaigns', ['title' => 'Same name']);
+        $this->post($path.'/reopen')->assertSessionHasErrors('review');
+        $this->actingAs($this->agent)->post($path.'/reopen')->assertForbidden();
     }
 
     public function test_agent_writes_and_human_edits()

@@ -455,14 +455,128 @@ var labels = {
   content_ideas: "Content idea"
 };
 var humanize = (key) => key.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
+var REASONS = [
+  "Not relevant",
+  "Weak evidence",
+  "Already known",
+  "Not a priority now"
+];
+function Decision({ form, item }) {
+  const [mode, setMode] = React4.useState(null);
+  const rejecting = mode === "rejected";
+  const note = form.data.feedback;
+  const send = (decision) => {
+    form.transform(
+      (data) => decision === "approved" ? { changes: data.changes, decision } : { feedback: data.feedback, decision }
+    );
+    form.post(reviewUrl("/" + item.id), { preserveScroll: true });
+  };
+  const choose = (next) => {
+    form.clearErrors();
+    form.setData("feedback", "");
+    setMode(next);
+  };
+  const errors = Object.values(form.errors);
+  return /* @__PURE__ */ React4.createElement("div", { className: "me-decision" }, errors.length > 0 && /* @__PURE__ */ React4.createElement("div", { role: "alert" }, errors.join(" ")), mode === null ? /* @__PURE__ */ React4.createElement("div", { className: "me-choices" }, /* @__PURE__ */ React4.createElement(
+    Button2,
+    {
+      disabled: form.processing,
+      onClick: () => send("approved")
+    },
+    form.processing ? "Saving\u2026" : item.kind === "campaigns" ? "Approve as draft" : "Approve & save"
+  ), /* @__PURE__ */ React4.createElement(
+    Button2,
+    {
+      variant: "outline",
+      disabled: form.processing,
+      onClick: () => choose("returned")
+    },
+    "Request changes"
+  ), /* @__PURE__ */ React4.createElement(
+    Button2,
+    {
+      variant: "outline",
+      className: "me-danger",
+      disabled: form.processing,
+      onClick: () => choose("rejected")
+    },
+    "Reject"
+  )) : /* @__PURE__ */ React4.createElement(
+    "form",
+    {
+      className: "me-answer",
+      onKeyDown: (e) => e.key === "Escape" && choose(null),
+      onSubmit: (e) => {
+        e.preventDefault();
+        send(mode);
+      }
+    },
+    /* @__PURE__ */ React4.createElement("h2", null, rejecting ? "Reject this proposal?" : "Request changes"),
+    /* @__PURE__ */ React4.createElement("p", null, rejecting ? "Nothing is saved and the agent is told not to propose it again. You can move it back to pending later." : "The agent reads this and can send a new version."),
+    rejecting && /* @__PURE__ */ React4.createElement("div", { className: "me-actions" }, REASONS.map((reason) => /* @__PURE__ */ React4.createElement(
+      "button",
+      {
+        key: reason,
+        type: "button",
+        className: "me-chip",
+        "aria-pressed": note === reason,
+        onClick: () => form.setData(
+          "feedback",
+          note === reason ? "" : reason
+        )
+      },
+      reason
+    ))),
+    /* @__PURE__ */ React4.createElement("label", null, rejecting ? "Reason (optional)" : "What should change?", /* @__PURE__ */ React4.createElement(
+      "textarea",
+      {
+        rows: rejecting ? 2 : 3,
+        maxLength: 3e3,
+        autoFocus: !rejecting,
+        required: !rejecting,
+        placeholder: rejecting ? "Pick a reason above or write your own" : "e.g. Add the source and date for this number",
+        value: note,
+        onChange: (e) => form.setData("feedback", e.target.value)
+      }
+    )),
+    /* @__PURE__ */ React4.createElement("div", { className: "me-choices" }, /* @__PURE__ */ React4.createElement(
+      Button2,
+      {
+        type: "submit",
+        variant: rejecting ? "destructive" : "default",
+        disabled: form.processing || !rejecting && !note.trim()
+      },
+      form.processing ? "Sending\u2026" : rejecting ? "Reject proposal" : "Send to agent"
+    ), /* @__PURE__ */ React4.createElement(
+      Button2,
+      {
+        type: "button",
+        variant: "outline",
+        disabled: form.processing,
+        onClick: () => choose(null)
+      },
+      "Cancel"
+    ))
+  ));
+}
+function Reopen({ id }) {
+  const form = useForm2({});
+  return /* @__PURE__ */ React4.createElement(React4.Fragment, null, form.errors.review && /* @__PURE__ */ React4.createElement("div", { role: "alert" }, form.errors.review), /* @__PURE__ */ React4.createElement(
+    Button2,
+    {
+      variant: "outline",
+      disabled: form.processing,
+      onClick: () => form.post(reviewUrl("/" + id + "/reopen"), {
+        preserveScroll: true
+      })
+    },
+    "Move back to pending"
+  ));
+}
 function Proposal({ item, fields }) {
   const { insightOptions } = admin.inertia.usePage().props;
   const pending = item.status === "pending";
   const form = useForm2({ changes: item.changes, feedback: "" });
-  const decide = (decision) => {
-    form.transform((data) => ({ ...data, decision }));
-    form.post(reviewUrl("/" + item.id), { preserveScroll: true });
-  };
   const specs = Object.assign({}, ...Object.values(fields[item.kind]));
   return /* @__PURE__ */ React4.createElement("details", { className: "me-research me-review" }, /* @__PURE__ */ React4.createElement("summary", null, /* @__PURE__ */ React4.createElement("span", { className: "me-tag" }, labels[item.kind]), " ", item.subject, /* @__PURE__ */ React4.createElement("small", null, "#", item.id, " \xB7 ", Object.keys(item.changes).length, " fields")), /* @__PURE__ */ React4.createElement("section", null, /* @__PURE__ */ React4.createElement("p", null, item.agent, " \xB7 ", new Date(item.created_at).toLocaleString()), /* @__PURE__ */ React4.createElement("div", { className: "me-notice" }, /* @__PURE__ */ React4.createElement("b", null, "Reason and evidence"), /* @__PURE__ */ React4.createElement("pre", null, item.reason)), item.kind === "prospects" && item.original.email && "email" in item.changes && /* @__PURE__ */ React4.createElement("p", null, "Changing the email address clears the previous opt-in."), Object.entries(item.changes).map(([key, proposed]) => {
     if (key === "links" || key === "additional_fields") {
@@ -518,37 +632,14 @@ function Proposal({ item, fields }) {
           Math.max(
             2,
             Math.ceil(
-              String(proposed).length / 70
+              String(proposed).length / 45
             )
           )
         ),
         ...props
       }
     ) : /* @__PURE__ */ React4.createElement(React4.Fragment, null, /* @__PURE__ */ React4.createElement("small", null, "Proposed"), /* @__PURE__ */ React4.createElement("pre", null, proposed ?? "Cleared"), item.approved && item.approved[key] !== proposed && /* @__PURE__ */ React4.createElement(React4.Fragment, null, /* @__PURE__ */ React4.createElement("small", null, "Approved edit"), /* @__PURE__ */ React4.createElement("pre", null, item.approved[key] ?? "Cleared"))));
-  }), pending ? /* @__PURE__ */ React4.createElement(React4.Fragment, null, /* @__PURE__ */ React4.createElement("label", null, "Feedback for the agent", /* @__PURE__ */ React4.createElement(
-    "textarea",
-    {
-      rows: "2",
-      placeholder: "Required when returning work for revision",
-      value: form.data.feedback,
-      onChange: (e) => form.setData("feedback", e.target.value)
-    }
-  )), Object.keys(form.errors).length > 0 && /* @__PURE__ */ React4.createElement("div", { role: "alert" }, Object.values(form.errors).join(" ")), /* @__PURE__ */ React4.createElement("div", { className: "me-actions" }, /* @__PURE__ */ React4.createElement(
-    Button2,
-    {
-      disabled: form.processing,
-      onClick: () => decide("approved")
-    },
-    item.kind === "campaigns" ? "Approve as draft" : "Approve & save"
-  ), /* @__PURE__ */ React4.createElement(
-    Button2,
-    {
-      variant: "outline",
-      disabled: form.processing,
-      onClick: () => decide("returned")
-    },
-    "Return for revision"
-  ))) : item.feedback && /* @__PURE__ */ React4.createElement("div", null, /* @__PURE__ */ React4.createElement("b", null, "Feedback"), /* @__PURE__ */ React4.createElement("pre", null, item.feedback))));
+  }), pending ? /* @__PURE__ */ React4.createElement(Decision, { form, item }) : /* @__PURE__ */ React4.createElement(React4.Fragment, null, item.feedback && /* @__PURE__ */ React4.createElement("div", { className: "me-verdict" }, /* @__PURE__ */ React4.createElement("b", null, item.status === "rejected" ? "Why it was rejected" : "Feedback"), /* @__PURE__ */ React4.createElement("pre", null, item.feedback)), item.status === "rejected" && /* @__PURE__ */ React4.createElement(Reopen, { id: item.id }))));
 }
 function Reviews({
   reviews,
@@ -557,7 +648,7 @@ function Reviews({
   strategyFields,
   endpoint
 }) {
-  return /* @__PURE__ */ React4.createElement(React4.Fragment, null, /* @__PURE__ */ React4.createElement("header", null, /* @__PURE__ */ React4.createElement("div", null, /* @__PURE__ */ React4.createElement("h1", null, "Agent reviews"), /* @__PURE__ */ React4.createElement("p", null, "Check the evidence and edit proposed changes before saving. Campaigns stay in draft."))), /* @__PURE__ */ React4.createElement("div", { className: "me-actions me-tabs" }, ["pending", "approved", "returned"].map((s) => /* @__PURE__ */ React4.createElement(
+  return /* @__PURE__ */ React4.createElement(React4.Fragment, null, /* @__PURE__ */ React4.createElement("header", null, /* @__PURE__ */ React4.createElement("div", null, /* @__PURE__ */ React4.createElement("h1", null, "Agent reviews"), /* @__PURE__ */ React4.createElement("p", null, "Check the evidence and edit proposed changes before saving. Campaigns stay in draft."))), /* @__PURE__ */ React4.createElement("div", { className: "me-actions me-tabs" }, ["pending", "approved", "returned", "rejected"].map((s) => /* @__PURE__ */ React4.createElement(
     Link2,
     {
       key: s,
