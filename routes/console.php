@@ -19,7 +19,7 @@ Artisan::command('marketing:agent {email}', function () {
     }
     DB::transaction(function () use ($email) {
         $user = User::create(['name' => 'Marketing agent', 'email' => $email, 'password' => Str::random(64)]);
-        $user->givePermissionTo(['marketing.agent', 'sunrice.ai-access']);
+        $user->givePermissionTo(['marketing.agent', 'sunrice.access', 'sunrice.ai.connect']);
     });
     $this->info('Created an agent for research and proposals. No admin login or campaign launch rights.');
 })->purpose('Create a dedicated marketing MCP user');

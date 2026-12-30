@@ -1,10 +1,11 @@
+import { admin } from "./admin-runtime.js";
 import { ProfileLinks, SavedLinks } from "./profile-links.jsx";
 const {
     React,
     adminUrl,
     inertia: { Link, useForm },
     ui: { Button },
-} = window.Sunrice;
+} = admin;
 const reviewUrl = (suffix = "") => adminUrl("marketing/reviews" + suffix);
 const labels = {
     business: "Business profile",

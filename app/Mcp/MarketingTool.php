@@ -4,7 +4,7 @@ namespace App\Mcp;
 
 use Illuminate\Support\Facades\Gate;
 use Laravel\Mcp\Response;
-use Laravel\Mcp\Server\Tool;
+use Sunrice\Admin\Ai\Tool;
 
 abstract class MarketingTool extends Tool
 {

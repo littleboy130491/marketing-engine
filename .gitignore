@@ -32,5 +32,5 @@ Thumbs.db
 /.aws/
 /.agents/
 /storage/inertia-devtools/
-/public/vendor/sunrice/
+/public/vendor/sunrice-admin/
 *.bundle

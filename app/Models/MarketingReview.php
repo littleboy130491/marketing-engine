@@ -119,7 +119,7 @@ class MarketingReview extends Model
         $data = $changes + $base;
         $label = $data['company'] ?? $data['title'] ?? $data['name'];
         $key = hash('sha256', $kind.'|'.($record ? 'id:'.$record->id : ($kind === 'business' ? 'new' : mb_strtolower($label))));
-        $review = self::firstOrCreate(['pending_key' => $key], ['kind' => $kind, 'record_id' => $record?->id, 'subject' => $label, 'original' => $base, 'changes' => $changes, 'reason' => $args['reason'], 'agent' => request()->attributes->get('sunrice.api_token_name', 'Local MCP'), 'author_id' => auth()->id()]);
+        $review = self::firstOrCreate(['pending_key' => $key], ['kind' => $kind, 'record_id' => $record?->id, 'subject' => $label, 'original' => $base, 'changes' => $changes, 'reason' => $args['reason'], 'agent' => app(\Sunrice\Admin\Ai\TokenScope::class)->token?->name ?? 'Local MCP', 'author_id' => auth()->id()]);
         if (! $review->wasRecentlyCreated && $review->getAttribute('changes') != $changes) {
             throw ValidationException::withMessages(['changes' => "Review #{$review->id} is still pending. Check marketing_reviews before proposing another change."]);
         }

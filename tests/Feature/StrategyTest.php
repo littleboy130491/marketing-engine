@@ -14,7 +14,7 @@ class StrategyTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const ROOT = '/cms/marketing/';
+    private const ROOT = '/admin/marketing/';
 
     protected function setUp(): void
     {

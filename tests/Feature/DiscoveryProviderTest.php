@@ -13,7 +13,7 @@ class DiscoveryProviderTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const PATH = '/cms/marketing/discover';
+    private const PATH = '/admin/marketing/discover';
 
     protected function setUp(): void
     {

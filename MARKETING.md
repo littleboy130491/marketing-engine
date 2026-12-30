@@ -1,6 +1,6 @@
 # Marketing Engine
 
-This application uses one shared business profile and company database per installation. Sunrice CMS provides the admin panel, authentication, role management and MCP server. Open the application root to go directly to Marketing → Overview.
+This application uses one shared business profile and company database per installation. Standalone Sunrice Admin provides authentication, roles and AI tokens. The application provides the marketing MCP server. Open the application root to go directly to Marketing → Overview.
 
 ## First sign-in
 

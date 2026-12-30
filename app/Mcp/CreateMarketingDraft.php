@@ -7,10 +7,10 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
-use Sunrice\Mcp\Tools\SunriceTool;
+use Illuminate\Support\Facades\Gate;
 
 #[Description('Create an email or ad draft for human review. No sending or publishing. Use marketing_context for supported placeholders like {company}.')]
-class CreateMarketingDraft extends SunriceTool
+class CreateMarketingDraft extends MarketingTool
 {
     protected string $name = 'create_marketing_draft';
 
@@ -21,7 +21,7 @@ class CreateMarketingDraft extends SunriceTool
 
     public function handle(Request $request): Response
     {
-        $this->authorize('marketing.manage');
+        Gate::authorize('marketing.manage');
         $draft = Campaign::create($request->validate(Campaign::draftRules()));
 
         return $this->json(['draft_id' => $draft->id, 'title' => $draft->title]);

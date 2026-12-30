@@ -1,7 +1,8 @@
+import { admin } from "./admin-runtime.js";
 const {
     React,
     inertia: { usePage },
-} = window.Sunrice;
+} = admin;
 function OpenLink({ url, children }) {
     try {
         const address = new URL(url);

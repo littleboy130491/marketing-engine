@@ -1,8 +1,18 @@
+// resources/js/admin-runtime.js
+var { modules, registerPage, adminUrl } = window.Sunrice;
+var admin = {
+  React: modules.react,
+  inertia: modules["@inertiajs/react"],
+  ui: modules["@imajiner/admin-sdk/ui"],
+  registerPage,
+  adminUrl
+};
+
 // resources/js/profile-links.jsx
 var {
   React,
   inertia: { usePage }
-} = window.Sunrice;
+} = admin;
 function OpenLink({ url: url2, children }) {
   try {
     const address = new URL(url2);
@@ -90,11 +100,11 @@ function ProfileLinks({ links, onChange, errors = {}, primary }) {
 // resources/js/reviews.jsx
 var {
   React: React2,
-  adminUrl,
+  adminUrl: adminUrl2,
   inertia: { Link, useForm },
   ui: { Button }
-} = window.Sunrice;
-var reviewUrl = (suffix = "") => adminUrl("marketing/reviews" + suffix);
+} = admin;
+var reviewUrl = (suffix = "") => adminUrl2("marketing/reviews" + suffix);
 var labels = {
   business: "Business profile",
   prospects: "Prospect",
@@ -216,12 +226,12 @@ function Reviews({
 var {
   React: React3,
   inertia: { Link: Link2, Head, router, useForm: useForm2 },
-  adminUrl: adminUrl2,
-  registerPage,
+  adminUrl: adminUrl3,
+  registerPage: registerPage2,
   ui: { Button: Button2 }
-} = window.Sunrice;
+} = admin;
 var { useState } = React3;
-var url = (path) => adminUrl2("marketing/" + path);
+var url = (path) => adminUrl3("marketing/" + path);
 var titles = {
   overview: "Overview",
   reviews: "Agent reviews",
@@ -429,7 +439,7 @@ function Cover() {
 function Empty({ icon, title, children }) {
   return /* @__PURE__ */ React3.createElement("div", { className: "me-empty" }, /* @__PURE__ */ React3.createElement("span", { className: "me-symbol" }, /* @__PURE__ */ React3.createElement(Icon, { name: icon, size: 24 })), /* @__PURE__ */ React3.createElement("h2", null, title), /* @__PURE__ */ React3.createElement("p", null, children));
 }
-var { usePage: usePage2 } = window.Sunrice.inertia;
+var { usePage: usePage2 } = admin.inertia;
 var number = (n) => Number(n).toLocaleString(void 0, { maximumFractionDigits: 2 });
 function Plan({ data }) {
   const { revenue_goal, deal_value, close_rate, budget, capacity, currency } = data;
@@ -1201,9 +1211,9 @@ function Preview({ draft, person, business }) {
           await navigator.clipboard.writeText(
             subject + "\n" + body
           );
-          window.Sunrice.toast.success("Copied");
+          admin.ui.toast.success("Copied");
         } catch {
-          window.Sunrice.toast.error(
+          admin.ui.toast.error(
             "Select and copy the preview manually."
           );
         }
@@ -1489,4 +1499,4 @@ function Workspace(props) {
   }[props.page];
   return /* @__PURE__ */ React3.createElement("div", { className: "me" }, /* @__PURE__ */ React3.createElement(Head, { title: titles[props.page] }), /* @__PURE__ */ React3.createElement(Page, { key: props.page, ...props }));
 }
-registerPage("Marketing/Workspace", Workspace);
+registerPage2("Marketing/Workspace", Workspace);

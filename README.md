@@ -4,7 +4,7 @@ A Laravel workspace for AI-assisted prospect research, strategy and outreach. Ag
 
 ## Local installation
 
-Use PHP 8.5, Composer 2 and SQLite. The application uses the admin panel bundled with Sunrice CMS. The marketing interface is prebuilt.
+Use PHP 8.5, Composer 2 and SQLite. The application uses standalone Sunrice Admin. The marketing interface is prebuilt.
 
 ```sh
 composer install

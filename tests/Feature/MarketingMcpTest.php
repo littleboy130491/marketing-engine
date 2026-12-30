@@ -10,7 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
-use Sunrice\Models\ApiToken;
+use Sunrice\Admin\Ai\AiToken as ApiToken;
 use Tests\TestCase;
 
 class MarketingMcpTest extends TestCase
@@ -28,7 +28,7 @@ class MarketingMcpTest extends TestCase
         parent::setUp();
         $this->agent = User::factory()->create();
         $this->human = User::factory()->create()->assignRole(Role::findOrCreate('Super Admin'));
-        foreach (['sunrice.ai-access', 'marketing.agent'] as $permission) {
+        foreach (['sunrice.access', 'sunrice.ai.connect', 'marketing.agent'] as $permission) {
             $this->agent->givePermissionTo(Permission::findOrCreate($permission));
         }
         [, $this->token] = ApiToken::issue($this->agent->id, 'Test agent');
@@ -50,7 +50,7 @@ class MarketingMcpTest extends TestCase
 
     private function decide($id, $data)
     {
-        return $this->actingAs($this->human)->post('/cms/marketing/reviews/'.$id, $data);
+        return $this->actingAs($this->human)->post('/admin/marketing/reviews/'.$id, $data);
     }
 
     public function test_auth_and_tools()
@@ -61,7 +61,8 @@ class MarketingMcpTest extends TestCase
         $this->assertNotContains('run_command', array_column($tools, 'name'));
         $this->assertNotContains('create_marketing_draft', array_column($tools, 'name'));
         $this->assertFalse($this->agent->can('marketing.send'));
-        $this->actingAs($this->agent)->get('/cms/marketing/reviews')->assertForbidden();
+        $this->actingAs($this->agent)->get('/admin/marketing/reviews')->assertForbidden();
+        $this->actingAs($this->agent)->get('/admin')->assertForbidden();
         $this->agent->revokePermissionTo('marketing.agent');
         $this->rpc('tools/list')->assertForbidden();
     }
@@ -72,8 +73,8 @@ class MarketingMcpTest extends TestCase
         $id = $this->tool('propose_business', $a)['review_id'];
         $this->assertSame($id, $this->tool('propose_business', $a)['review_id']);
         $this->assertDatabaseCount('businesses', 0);
-        $this->actingAs($this->agent)->post('/cms/marketing/reviews/'.$id, ['decision' => 'approved'])->assertForbidden();
-        $this->actingAs($this->human)->get('/cms/marketing/reviews')->assertOk()->assertSee('Test agent');
+        $this->actingAs($this->agent)->post('/admin/marketing/reviews/'.$id, ['decision' => 'approved'])->assertForbidden();
+        $this->actingAs($this->human)->get('/admin/marketing/reviews')->assertOk()->assertSee('Test agent');
         $this->decide($id, ['decision' => 'approved', 'changes' => ['offer' => 'Web design']])->assertSessionHasNoErrors();
         $this->assertSame('Web design', Business::sole()->offer);
         $this->decide($id, ['decision' => 'approved'])->assertSessionHasErrors('review');
@@ -135,13 +136,13 @@ class MarketingMcpTest extends TestCase
     {
         $this->actingAs($this->human);
         $data = ['name' => 'Company', 'audience' => 'Hotels', 'offer' => 'Analysis', 'website' => 'https://example.org', 'links' => [['type' => 'Instagram', 'url' => 'https://instagram.com/example'], ['type' => 'Website', 'url' => 'https://second.example.org']]];
-        $this->post('/cms/marketing/business', $data)->assertSessionHasNoErrors();
+        $this->post('/admin/marketing/business', $data)->assertSessionHasNoErrors();
         $this->assertSame($data['links'], Business::sole()->links);
         $data['links'][] = $data['links'][0];
-        $this->post('/cms/marketing/business', $data)->assertSessionHasErrors('links.2.url');
+        $this->post('/admin/marketing/business', $data)->assertSessionHasErrors('links.2.url');
         $data['links'] = [];
-        $this->post('/cms/marketing/business', $data)->assertSessionHasNoErrors();
+        $this->post('/admin/marketing/business', $data)->assertSessionHasNoErrors();
         $this->assertSame([], Business::sole()->links);
-        $this->post('/cms/marketing/accounts', ['company' => 'Other', 'kind' => 'competitors', 'website' => 'https://example.org', 'links' => [['type' => 'Website', 'url' => 'https://example.org']]])->assertSessionHasErrors('links.0.url');
+        $this->post('/admin/marketing/accounts', ['company' => 'Other', 'kind' => 'competitors', 'website' => 'https://example.org', 'links' => [['type' => 'Website', 'url' => 'https://example.org']]])->assertSessionHasErrors('links.0.url');
     }
 }

@@ -1,3 +1,4 @@
+import { admin } from "./admin-runtime.js";
 import { ProfileLinks } from "./profile-links.jsx";
 import { Reviews } from "./reviews.jsx";
 const {
@@ -6,7 +7,7 @@ const {
     adminUrl,
     registerPage,
     ui: { Button },
-} = window.Sunrice;
+} = admin;
 const { useState } = React;
 const url = (path) => adminUrl("marketing/" + path);
 const titles = {
@@ -260,7 +261,7 @@ function Empty({ icon, title, children }) {
         </div>
     );
 }
-const { usePage } = window.Sunrice.inertia;
+const { usePage } = admin.inertia;
 const number = (n) =>
     Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 });
 function Plan({ data }) {
@@ -1565,9 +1566,9 @@ function Preview({ draft, person, business }) {
                             await navigator.clipboard.writeText(
                                 subject + "\n" + body,
                             );
-                            window.Sunrice.toast.success("Copied");
+                            admin.ui.toast.success("Copied");
                         } catch {
-                            window.Sunrice.toast.error(
+                            admin.ui.toast.error(
                                 "Select and copy the preview manually.",
                             );
                         }
