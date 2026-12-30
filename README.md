@@ -1,0 +1,27 @@
+# Marketing Engine
+
+A Laravel workspace for AI-assisted prospect research, strategy and outreach. Agents submit proposed changes through MCP. A person can edit, approve or return the work before it changes a record. Approving a campaign saves a draft.
+
+## Local installation
+
+Use PHP 8.5, Composer 2 and SQLite. The application uses the admin panel bundled with Sunrice CMS. The marketing interface is prebuilt.
+
+```sh
+composer install
+cp .env.example .env
+php artisan key:generate
+touch database/database.sqlite
+php artisan sunrice:install
+php artisan serve
+```
+
+Create an administrator when prompted and open [the local dashboard](http://localhost:8000). For a different host, update APP_URL. Keep credentials and database files outside version control.
+
+## Workflows
+
+- [Marketing setup](MARKETING.md) covers the business profile, qualification, targeting, and campaign results.
+- [MCP setup](MCP.md) covers local and HTTP connections, agent permissions, and review workflows.
+- Firecrawl or Tavily credentials enable web research. Manual research works without a provider.
+- Live email is disabled by default. Configure SMTP and a queue worker before enabling it.
+
+Run `php artisan test` to test the application. To rebuild the marketing interface after editing JSX, run `npm install` and `npm run build:marketing`.
