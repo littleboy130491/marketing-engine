@@ -33,7 +33,7 @@ class DiscoveryProviderTest extends TestCase
             'https://api.tavily.com/extract' => Http::response(['results' => [['raw_content' => '# Inn']]]),
         ]);
         $this->get(self::PATH)->assertDontSee('secret-tvly')->assertDontSee('secret-fc')
-            ->assertViewHas('page', fn ($page) => $page['props']['available'] === ['firecrawl', 'tavily']);
+            ->assertViewHas('page', fn ($page) => $page['props']['available'] === ['firecrawl', 'tavily'] && isset($page['props']['statuses']['insights'], $page['props']['requiredFields']['content_ideas'], $page['props']['strategyFields']['insights']));
         $this->post(self::PATH, ['query' => 'Hotels', 'provider' => 'tavily'])
             ->assertSessionHas('results', [['website' => 'https://example.org', 'company' => 'Inn', 'evidence' => 'Bali hotel']]);
         $this->post(self::PATH, ['url' => 'https://example.org', 'provider' => 'tavily'])

@@ -197,7 +197,7 @@ var url = (path) => adminUrl2("marketing/" + path);
 function InsightSelect({ options, ...props }) {
   return /* @__PURE__ */ React3.createElement("select", { ...props }, /* @__PURE__ */ React3.createElement("option", { value: "" }, "No linked insight"), options.map((row) => /* @__PURE__ */ React3.createElement("option", { key: row.id, value: row.id }, "#", row.id, " \xB7 ", row.title)));
 }
-function Editor({
+function EditorialEditor({
   page,
   kind,
   record,
@@ -305,7 +305,7 @@ function Editorial(props) {
     setRecord(data);
     window.scrollTo(0, 0);
   };
-  if (record) return /* @__PURE__ */ React3.createElement(Editor, { ...props, record, close });
+  if (record) return /* @__PURE__ */ React3.createElement(EditorialEditor, { ...props, record, close });
   const linked = insightOptions.find(
     (i) => i.id === Number(filters.insight_id)
   );
@@ -857,14 +857,14 @@ function Strategy({ form, kind }) {
         ), kind === "business" && names.includes("budget") && /* @__PURE__ */ React5.createElement(Plan, { data: form.data }), kind === "campaigns" && /* @__PURE__ */ React5.createElement("div", { className: "me-wide" }, /* @__PURE__ */ React5.createElement("small", null, "Leave the segment empty to include all segments. Only eligible prospects can receive email.")))
       );
     }
-  ), /* @__PURE__ */ React5.createElement(
+  ), /* @__PURE__ */ React5.createElement("section", null, /* @__PURE__ */ React5.createElement(
     AdditionalFields,
     {
       rows: form.data.additional_fields,
       errors: form.errors,
       onChange: (rows) => form.setData("additional_fields", rows)
     }
-  ));
+  )));
 }
 function StrategyOverview({ actions, segments, business }) {
   const today = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE");
@@ -1156,7 +1156,7 @@ function Business({ business }) {
     /* @__PURE__ */ React5.createElement("div", { className: "me-actions" }, /* @__PURE__ */ React5.createElement(Button3, { disabled: f.processing }, f.processing ? "Saving\u2026" : "Save profile"), business && /* @__PURE__ */ React5.createElement(Go, { to: "overview" }, "Back to overview"))
   ));
 }
-function Editor2({ record, kind, stages, cancel }) {
+function Editor({ record, kind, stages, cancel }) {
   const prospect = kind === "prospects";
   const f = useForm3({
     kind,
@@ -1318,7 +1318,7 @@ function Accounts({ page, records, filters, edit, stages, segmentOptions }) {
   }
   if (record)
     return /* @__PURE__ */ React5.createElement(
-      Editor2,
+      Editor,
       {
         kind: page,
         record,
@@ -1413,7 +1413,90 @@ function Accounts({ page, records, filters, edit, stages, segmentOptions }) {
     ), /* @__PURE__ */ React5.createElement(Icon, { name: "right", size: 16 }))
   )), /* @__PURE__ */ React5.createElement(Pager, { records }))));
 }
-function Discover({ business, providers, available, results, stages }) {
+function plain(text) {
+  return (text || "").replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\[(?:\.{3}|…)\]/g, "\u2026").replace(/^[ \t|:-]+\n?$/gm, "").replace(/^[ \t]*\||\|[ \t]*$/gm, "").replace(/(^|\s)#{1,6}(?=\s)/g, "$1").replace(/\*{2,}|~{2,}|_{2,}|`+/g, " ").replace(/^[ \t]*[*+-][ \t]+/gm, "\u2022 ").replace(/[ \t]+[*|][ \t]+/g, " \xB7 ").replace(/[ \t]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+function Result({ item, page, reading, disabled, onRead, onSave }) {
+  const [open, setOpen] = useState(false);
+  const [shown, show] = useState(true);
+  const text = plain(item.evidence).replace(/\n+/g, " ");
+  const long = text.length > 180;
+  const saved = { ...item, evidence: page ? plain(page) : text };
+  const targets = {
+    prospects: "Prospect",
+    competitors: "Competitor",
+    insights: "Insight",
+    content_ideas: "Content idea"
+  };
+  return /* @__PURE__ */ React5.createElement("section", { className: "me-result" }, /* @__PURE__ */ React5.createElement("h2", null, item.company), /* @__PURE__ */ React5.createElement(
+    "a",
+    {
+      className: "me-link",
+      href: item.website,
+      title: item.website,
+      target: "_blank",
+      rel: "noreferrer"
+    },
+    new URL(item.website).hostname.replace(/^www\./, ""),
+    " \u2197"
+  ), text && /* @__PURE__ */ React5.createElement("p", { className: open || !long ? "" : "me-clamp" }, text), long && /* @__PURE__ */ React5.createElement(
+    "button",
+    {
+      type: "button",
+      className: "me-more",
+      "aria-expanded": open,
+      onClick: () => setOpen(!open)
+    },
+    open ? "Show less" : "Show more"
+  ), page && shown && /* @__PURE__ */ React5.createElement("pre", { className: "me-page", tabIndex: 0, "aria-label": "Page text" }, plain(page)), /* @__PURE__ */ React5.createElement(
+    "button",
+    {
+      type: "button",
+      className: "me-more",
+      disabled,
+      "aria-expanded": page ? shown : void 0,
+      onClick: () => page ? show(!shown) : onRead()
+    },
+    reading ? "Reading page\u2026" : page ? shown ? "Hide page text" : "Show page text" : "Read full page"
+  ), /* @__PURE__ */ React5.createElement(
+    "div",
+    {
+      className: "me-result-actions",
+      role: "group",
+      "aria-label": "Save " + item.company + " as"
+    },
+    /* @__PURE__ */ React5.createElement("small", null, "Save as"),
+    Object.entries(targets).map(([kind, label]) => /* @__PURE__ */ React5.createElement(
+      Button3,
+      {
+        key: kind,
+        variant: "outline",
+        onClick: () => onSave(kind, saved)
+      },
+      label
+    ))
+  ));
+}
+function draftFrom({ kind, company, website, evidence }, statuses) {
+  const draft = {
+    title: company,
+    status: statuses[kind][0],
+    links: [{ type: "Source", url: website, label: company.slice(0, 100) }]
+  };
+  return kind === "insights" ? { ...draft, evidence: evidence.slice(0, 3e3) } : {
+    ...draft,
+    additional_fields: evidence ? [
+      {
+        label: "Source excerpt",
+        type: "Note",
+        value: evidence.slice(0, 2e3),
+        source_url: website
+      }
+    ] : []
+  };
+}
+function Discover(props) {
+  const { business, providers, available, results, stages } = props;
   const [provider, choose] = useState(available[0] || "firecrawl");
   const connected = available.includes(provider);
   const f = useForm3({
@@ -1421,9 +1504,26 @@ function Discover({ business, providers, available, results, stages }) {
   });
   const [record, set] = useState(null);
   const [list, save] = useState(results);
+  const [pages, setPages] = useState({});
+  const [reading, setReading] = useState(null);
+  if (["insights", "content_ideas"].includes(record?.kind))
+    return /* @__PURE__ */ React5.createElement(
+      EditorialEditor,
+      {
+        ...props,
+        page: record.kind.replace("_", "-"),
+        kind: record.kind,
+        record: draftFrom(record, props.statuses),
+        requiredFields: props.requiredFields[record.kind],
+        Field,
+        Header,
+        Errors,
+        close: () => set(null)
+      }
+    );
   if (record?.kind)
     return /* @__PURE__ */ React5.createElement(
-      Editor2,
+      Editor,
       {
         record,
         kind: record.kind,
@@ -1434,8 +1534,8 @@ function Discover({ business, providers, available, results, stages }) {
   return /* @__PURE__ */ React5.createElement(React5.Fragment, null, /* @__PURE__ */ React5.createElement(
     Header,
     {
-      title: "Discover companies",
-      detail: "Search the web, review the sources and save promising matches."
+      title: "Discover",
+      detail: "Search the web, then save what you find as a prospect, competitor, insight or content idea."
     },
     /* @__PURE__ */ React5.createElement(Go, { to: "prospects?new=1" }, "Add manually")
   ), /* @__PURE__ */ React5.createElement("section", null, !connected && /* @__PURE__ */ React5.createElement("div", { className: "me-notice" }, /* @__PURE__ */ React5.createElement("b", null, "Web search needs a connection"), /* @__PURE__ */ React5.createElement("p", null, "Configure FIRECRAWL_API_KEY or TAVILY_API_KEY in the application environment. You can still add companies manually."), /* @__PURE__ */ React5.createElement("div", { className: "me-actions" }, /* @__PURE__ */ React5.createElement(Go, { to: "prospects?new=1" }, "Add prospect \u2192"), /* @__PURE__ */ React5.createElement(Go, { to: "competitors?new=1" }, "Add competitor \u2192"))), /* @__PURE__ */ React5.createElement(
@@ -1447,7 +1547,10 @@ function Discover({ business, providers, available, results, stages }) {
         set(null);
         f.transform((d) => ({ ...d, provider }));
         f.post(url2("discover"), {
-          onSuccess: (p) => save(p.props.results)
+          onSuccess: (p) => {
+            setPages({});
+            save(p.props.results);
+          }
         });
       }
     },
@@ -1499,6 +1602,14 @@ function Discover({ business, providers, available, results, stages }) {
     [
       "Buying signals",
       [business.segment, business.trigger_events].filter(Boolean).join(" ")
+    ],
+    [
+      "Market trends",
+      business.segment && [business.segment, business.location, "trends"].filter(Boolean).join(" ")
+    ],
+    [
+      "Audience questions",
+      business.segment && business.segment + " common questions"
     ]
   ].filter(([, v]) => v).map(([label, v]) => /* @__PURE__ */ React5.createElement(
     "button",
@@ -1509,50 +1620,32 @@ function Discover({ business, providers, available, results, stages }) {
       onClick: () => f.setData("query", v.slice(0, 300))
     },
     label
-  ))), /* @__PURE__ */ React5.createElement(Errors, { form: f })), list?.length === 0 && /* @__PURE__ */ React5.createElement("section", null, /* @__PURE__ */ React5.createElement(Empty, { icon: "search", title: "No matches" }, "Try a broader search or remove a location.")), list?.map((r, i) => {
-    const item = record?.index === i ? record : r;
-    return /* @__PURE__ */ React5.createElement("section", { key: i }, /* @__PURE__ */ React5.createElement("h2", null, r.company), /* @__PURE__ */ React5.createElement(
-      "a",
-      {
-        className: "me-link",
-        href: r.website,
-        target: "_blank",
-        rel: "noreferrer"
+  ))), /* @__PURE__ */ React5.createElement(Errors, { form: f })), list?.length === 0 && /* @__PURE__ */ React5.createElement("section", null, /* @__PURE__ */ React5.createElement(Empty, { icon: "search", title: "No matches" }, "Try a broader search or remove a location.")), list?.map((r) => /* @__PURE__ */ React5.createElement(
+    Result,
+    {
+      key: r.website,
+      item: r,
+      page: pages[r.website],
+      reading: reading === r.website,
+      disabled: f.processing,
+      onSave: (kind, item) => {
+        set({ ...item, kind });
+        window.scrollTo(0, 0);
       },
-      r.website,
-      " \u2197"
-    ), /* @__PURE__ */ React5.createElement("p", null, r.evidence), item.index === i && /* @__PURE__ */ React5.createElement("pre", null, item.evidence), /* @__PURE__ */ React5.createElement("div", { className: "me-actions" }, /* @__PURE__ */ React5.createElement(
-      Button3,
-      {
-        variant: "outline",
-        disabled: f.processing,
-        onClick: () => {
-          f.transform(() => ({
-            provider,
-            url: r.website
-          }));
-          f.post(url2("discover"), {
-            preserveScroll: true,
-            onSuccess: (p) => set({
-              ...r,
-              index: i,
-              evidence: p.props.research
-            })
-          });
-        }
-      },
-      "Read page"
-    ), ["prospects", "competitors"].map((kind) => /* @__PURE__ */ React5.createElement(
-      Button3,
-      {
-        key: kind,
-        variant: "outline",
-        onClick: () => set({ ...item, kind })
-      },
-      "+ ",
-      kind.slice(0, -1)
-    ))));
-  }));
+      onRead: () => {
+        setReading(r.website);
+        f.transform(() => ({ provider, url: r.website }));
+        f.post(url2("discover"), {
+          preserveScroll: true,
+          onSuccess: (p) => setPages((all) => ({
+            ...all,
+            [r.website]: p.props.research
+          })),
+          onFinish: () => setReading(null)
+        });
+      }
+    }
+  )));
 }
 function Preview({ draft, person, business }) {
   const expand = (text) => text.replace(

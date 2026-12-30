@@ -1,7 +1,7 @@
 import { AdditionalFields } from "./additional-fields.jsx";
 import { admin } from "./admin-runtime.js";
 import { ProfileLinks } from "./profile-links.jsx";
-import { Editorial } from "./editorial.jsx";
+import { Editorial, EditorialEditor } from "./editorial.jsx";
 import { Reviews } from "./reviews.jsx";
 const {
     React,
@@ -417,11 +417,13 @@ function Strategy({ form, kind }) {
                     );
                 },
             )}
-            <AdditionalFields
-                rows={form.data.additional_fields}
-                errors={form.errors}
-                onChange={(rows) => form.setData("additional_fields", rows)}
-            />
+            <section>
+                <AdditionalFields
+                    rows={form.data.additional_fields}
+                    errors={form.errors}
+                    onChange={(rows) => form.setData("additional_fields", rows)}
+                />
+            </section>
         </>
     );
 }
@@ -1348,7 +1350,122 @@ function Accounts({ page, records, filters, edit, stages, segmentOptions }) {
         </>
     );
 }
-function Discover({ business, providers, available, results, stages }) {
+// Search results arrive as Markdown. Shown and saved as plain text.
+function plain(text) {
+    return (text || "")
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+        .replace(/\[(?:\.{3}|…)\]/g, "…")
+        .replace(/^[ \t|:-]+\n?$/gm, "")
+        .replace(/^[ \t]*\||\|[ \t]*$/gm, "")
+        .replace(/(^|\s)#{1,6}(?=\s)/g, "$1")
+        .replace(/\*{2,}|~{2,}|_{2,}|`+/g, " ")
+        .replace(/^[ \t]*[*+-][ \t]+/gm, "• ")
+        .replace(/[ \t]+[*|][ \t]+/g, " · ")
+        .replace(/[ \t]+/g, " ")
+        .replace(/ ?\n ?/g, "\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+}
+function Result({ item, page, reading, disabled, onRead, onSave }) {
+    const [open, setOpen] = useState(false);
+    const [shown, show] = useState(true);
+    const text = plain(item.evidence).replace(/\n+/g, " ");
+    const long = text.length > 180;
+    const saved = { ...item, evidence: page ? plain(page) : text };
+    const targets = {
+        prospects: "Prospect",
+        competitors: "Competitor",
+        insights: "Insight",
+        content_ideas: "Content idea",
+    };
+    return (
+        <section className="me-result">
+            <h2>{item.company}</h2>
+            <a
+                className="me-link"
+                href={item.website}
+                title={item.website}
+                target="_blank"
+                rel="noreferrer"
+            >
+                {new URL(item.website).hostname.replace(/^www\./, "")} ↗
+            </a>
+            {text && <p className={open || !long ? "" : "me-clamp"}>{text}</p>}
+            {long && (
+                <button
+                    type="button"
+                    className="me-more"
+                    aria-expanded={open}
+                    onClick={() => setOpen(!open)}
+                >
+                    {open ? "Show less" : "Show more"}
+                </button>
+            )}
+            {page && shown && (
+                <pre className="me-page" tabIndex={0} aria-label="Page text">
+                    {plain(page)}
+                </pre>
+            )}
+            <button
+                type="button"
+                className="me-more"
+                disabled={disabled}
+                aria-expanded={page ? shown : undefined}
+                onClick={() => (page ? show(!shown) : onRead())}
+            >
+                {reading
+                    ? "Reading page…"
+                    : page
+                      ? shown
+                          ? "Hide page text"
+                          : "Show page text"
+                      : "Read full page"}
+            </button>
+            <div
+                className="me-result-actions"
+                role="group"
+                aria-label={"Save " + item.company + " as"}
+            >
+                <small>Save as</small>
+                {Object.entries(targets).map(([kind, label]) => (
+                    <Button
+                        key={kind}
+                        variant="outline"
+                        onClick={() => onSave(kind, saved)}
+                    >
+                        {label}
+                    </Button>
+                ))}
+            </div>
+        </section>
+    );
+}
+// A result as the start of an insight or idea: its source and an excerpt. The finding or angle is for the person to write.
+function draftFrom({ kind, company, website, evidence }, statuses) {
+    const draft = {
+        title: company,
+        status: statuses[kind][0],
+        links: [{ type: "Source", url: website, label: company.slice(0, 100) }],
+    };
+    return kind === "insights"
+        ? { ...draft, evidence: evidence.slice(0, 3000) }
+        : {
+              ...draft,
+              additional_fields: evidence
+                  ? [
+                        {
+                            label: "Source excerpt",
+                            type: "Note",
+                            value: evidence.slice(0, 2000),
+                            source_url: website,
+                        },
+                    ]
+                  : [],
+          };
+}
+function Discover(props) {
+    const { business, providers, available, results, stages } = props;
     const [provider, choose] = useState(available[0] || "firecrawl");
     const connected = available.includes(provider);
     const f = useForm({
@@ -1359,6 +1476,22 @@ function Discover({ business, providers, available, results, stages }) {
     });
     const [record, set] = useState(null);
     const [list, save] = useState(results);
+    const [pages, setPages] = useState({});
+    const [reading, setReading] = useState(null);
+    if (["insights", "content_ideas"].includes(record?.kind))
+        return (
+            <EditorialEditor
+                {...props}
+                page={record.kind.replace("_", "-")}
+                kind={record.kind}
+                record={draftFrom(record, props.statuses)}
+                requiredFields={props.requiredFields[record.kind]}
+                Field={Field}
+                Header={Header}
+                Errors={Errors}
+                close={() => set(null)}
+            />
+        );
     if (record?.kind)
         return (
             <Editor
@@ -1371,8 +1504,8 @@ function Discover({ business, providers, available, results, stages }) {
     return (
         <>
             <Header
-                title="Discover companies"
-                detail="Search the web, review the sources and save promising matches."
+                title="Discover"
+                detail="Search the web, then save what you find as a prospect, competitor, insight or content idea."
             >
                 <Go to="prospects?new=1">Add manually</Go>
             </Header>
@@ -1398,7 +1531,10 @@ function Discover({ business, providers, available, results, stages }) {
                         set(null);
                         f.transform((d) => ({ ...d, provider }));
                         f.post(url("discover"), {
-                            onSuccess: (p) => save(p.props.results),
+                            onSuccess: (p) => {
+                                setPages({});
+                                save(p.props.results);
+                            },
                         });
                     }}
                 >
@@ -1459,6 +1595,18 @@ function Discover({ business, providers, available, results, stages }) {
                                     .filter(Boolean)
                                     .join(" "),
                             ],
+                            [
+                                "Market trends",
+                                business.segment &&
+                                    [business.segment, business.location, "trends"]
+                                        .filter(Boolean)
+                                        .join(" "),
+                            ],
+                            [
+                                "Audience questions",
+                                business.segment &&
+                                    business.segment + " common questions",
+                            ],
                         ]
                             .filter(([, v]) => v)
                             .map(([label, v]) => (
@@ -1484,56 +1632,32 @@ function Discover({ business, providers, available, results, stages }) {
                     </Empty>
                 </section>
             )}
-            {list?.map((r, i) => {
-                const item = record?.index === i ? record : r;
-                return (
-                    <section key={i}>
-                        <h2>{r.company}</h2>
-                        <a
-                            className="me-link"
-                            href={r.website}
-                            target="_blank"
-                            rel="noreferrer"
-                        >
-                            {r.website} ↗
-                        </a>
-                        <p>{r.evidence}</p>
-                        {item.index === i && <pre>{item.evidence}</pre>}
-                        <div className="me-actions">
-                            <Button
-                                variant="outline"
-                                disabled={f.processing}
-                                onClick={() => {
-                                    f.transform(() => ({
-                                        provider,
-                                        url: r.website,
-                                    }));
-                                    f.post(url("discover"), {
-                                        preserveScroll: true,
-                                        onSuccess: (p) =>
-                                            set({
-                                                ...r,
-                                                index: i,
-                                                evidence: p.props.research,
-                                            }),
-                                    });
-                                }}
-                            >
-                                Read page
-                            </Button>
-                            {["prospects", "competitors"].map((kind) => (
-                                <Button
-                                    key={kind}
-                                    variant="outline"
-                                    onClick={() => set({ ...item, kind })}
-                                >
-                                    + {kind.slice(0, -1)}
-                                </Button>
-                            ))}
-                        </div>
-                    </section>
-                );
-            })}
+            {list?.map((r) => (
+                <Result
+                    key={r.website}
+                    item={r}
+                    page={pages[r.website]}
+                    reading={reading === r.website}
+                    disabled={f.processing}
+                    onSave={(kind, item) => {
+                        set({ ...item, kind });
+                        window.scrollTo(0, 0);
+                    }}
+                    onRead={() => {
+                        setReading(r.website);
+                        f.transform(() => ({ provider, url: r.website }));
+                        f.post(url("discover"), {
+                            preserveScroll: true,
+                            onSuccess: (p) =>
+                                setPages((all) => ({
+                                    ...all,
+                                    [r.website]: p.props.research,
+                                })),
+                            onFinish: () => setReading(null),
+                        });
+                    }}
+                />
+            ))}
         </>
     );
 }

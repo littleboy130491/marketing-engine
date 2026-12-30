@@ -23,7 +23,7 @@ export function InsightSelect({ options, ...props }) {
     );
 }
 
-function Editor({
+export function EditorialEditor({
     page,
     kind,
     record,
@@ -157,7 +157,7 @@ export function Editorial(props) {
         setRecord(data);
         window.scrollTo(0, 0);
     };
-    if (record) return <Editor {...props} record={record} close={close} />;
+    if (record) return <EditorialEditor {...props} record={record} close={close} />;
     const linked = insightOptions.find(
         (i) => i.id === Number(filters.insight_id),
     );

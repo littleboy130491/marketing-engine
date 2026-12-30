@@ -828,3 +828,237 @@
 .me-library-item .me-actions:last-child {
     margin-top: 16px;
 }
+
+/* Cards, folding sections and fields as in Sunrice Admin (its card, collapsible-card, input and button). */
+.me {
+    --edge: color-mix(in oklab, var(--border, #dedfe4) 70%, transparent);
+    --round: var(--radius, 8px);
+    --round-control: calc(var(--round) - 2px);
+}
+.me section,
+.me-metrics > a,
+.me-research {
+    border: 1px solid var(--edge);
+    border-radius: var(--round);
+    box-shadow: var(--sunrice-shadow-card, 0 1px 2px rgb(0 0 0 / 0.05));
+}
+.me section,
+.me-research {
+    margin-bottom: 24px;
+}
+.me section {
+    padding: 24px;
+}
+.me h2,
+.me .me-heading h2,
+.me-links .me-heading b,
+.me-research summary {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+}
+.me .me-banner h2 {
+    font-size: clamp(20px, 3cqw, 24px);
+}
+.me label {
+    font-size: 13px;
+    font-weight: 500;
+}
+.me input:not([type="checkbox"]),
+.me textarea,
+.me select {
+    background: var(--card);
+    border-color: color-mix(in oklab, var(--input, #d4d4d8) 80%, transparent);
+    border-radius: var(--round-control);
+    font-size: 14px;
+    min-height: 40px;
+    padding: 8px 12px;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+}
+.me textarea {
+    min-height: 96px;
+    padding-block: 12px;
+    line-height: 1.6;
+}
+.me input:not([type="checkbox"]):focus-visible,
+.me textarea:focus-visible,
+.me select:focus-visible {
+    border-color: var(--ring, #737373);
+    outline: 4px solid var(--ring-glow, rgb(115 115 115 / 0.16));
+    outline-offset: 0;
+}
+.me-action,
+.me-outline {
+    border-radius: var(--round-control);
+    min-height: 40px;
+    font-size: 14px;
+    font-weight: 500;
+}
+.me-outline {
+    border-color: var(--input, #d4d4d8);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+}
+.me-notice {
+    border-radius: var(--round-control);
+}
+.me-research {
+    overflow: clip;
+}
+.me-research > summary {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px 12px;
+    padding: 16px 60px 16px 24px;
+    line-height: 1.4;
+    list-style: none;
+}
+.me-research > summary::-webkit-details-marker {
+    display: none;
+}
+.me-research > summary::after {
+    content: "";
+    position: absolute;
+    top: calc(50% - 4px);
+    right: 32px;
+    width: 7px;
+    height: 7px;
+    border: solid var(--ink-muted);
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(-45deg);
+    transition: transform 0.2s;
+}
+.me-research[open] > summary::after {
+    top: calc(50% - 6px);
+    transform: rotate(45deg);
+}
+.me-research > summary:hover {
+    background: color-mix(in oklab, var(--muted, #f3f5fa) 40%, transparent);
+}
+.me-research > summary:focus-visible {
+    outline-offset: -3px;
+}
+.me-research[open] > summary {
+    border-bottom: 1px solid var(--edge);
+}
+.me-research > summary small {
+    float: none;
+    flex: none;
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+}
+.me-research > section {
+    margin: 0;
+    padding: 20px 24px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+.me-links + .me-links {
+    margin-top: 20px;
+}
+.me section > .me-links:first-child {
+    border: 0;
+    padding: 0;
+}
+.me-links .me-heading:has(> small) {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+}
+.me-links .me-heading > small {
+    flex: none;
+    line-height: 1.6;
+}
+@container (max-width: 720px) {
+    .me section,
+    .me-research {
+        margin-bottom: 16px;
+    }
+    .me section {
+        padding: 18px;
+    }
+    .me-research > summary {
+        padding: 16px 48px 16px 18px;
+    }
+    .me-research > summary::after {
+        right: 22px;
+    }
+    .me-research > section {
+        padding: 16px 18px;
+    }
+    /* 16px: iPhones zoom into a field with smaller text */
+    .me input:not([type="checkbox"]),
+    .me textarea,
+    .me select {
+        font-size: 16px;
+    }
+}
+@container (max-width: 540px) {
+    .me-review > summary {
+        flex-wrap: wrap;
+    }
+    .me-review > summary small {
+        flex-basis: 100%;
+        margin-left: 0;
+    }
+}
+
+/* Discover: one search result */
+.me-result > .me-link {
+    font-size: 13px;
+    font-weight: 500;
+}
+.me-result > p {
+    margin: 10px 0 0;
+    max-width: 90ch;
+}
+.me-clamp {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+}
+.me-more {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-muted);
+}
+.me-more {
+    padding: 8px 16px 8px 0;
+}
+.me-more:not(:disabled):hover {
+    color: var(--foreground);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+.me pre.me-page {
+    margin: 14px 0 0;
+    padding: 14px 16px;
+    max-height: 320px;
+    border-radius: var(--round-control);
+    background: var(--soft);
+    font-size: 13px;
+    line-height: 1.6;
+}
+.me-result-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 16px;
+    border-top: 1px solid var(--edge);
+}
+.me-result-actions small {
+    margin-right: 4px;
+}
+@container (max-width: 490px) {
+    .me-result-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
+    .me-result-actions small {
+        grid-column: 1 / -1;
+    }
+}

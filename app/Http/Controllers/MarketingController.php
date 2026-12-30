@@ -88,7 +88,8 @@ class MarketingController extends Controller
                 'stats' => Delivery::selectRaw('campaign_id,status,count(*) as total')->groupBy('campaign_id', 'status')->get()->groupBy('campaign_id')];
         }
         if ($page === 'discover') {
-            $props += ['providers' => CompanyDiscovery::PROVIDERS, 'available' => array_keys(app(CompanyDiscovery::class)->available()), 'results' => session('results'), 'research' => session('research')];
+            $props += ['providers' => CompanyDiscovery::PROVIDERS, 'available' => array_keys(app(CompanyDiscovery::class)->available()), 'results' => session('results'), 'research' => session('research'),
+                'requiredFields' => Editorial::REQUIRED, 'statuses' => Editorial::STATUSES, 'insightOptions' => Editorial::query('insights')->orderBy('title')->get(['id', 'title'])];
         }
 
         return Inertia::render('Marketing/Workspace', $props);
