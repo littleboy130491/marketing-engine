@@ -81,7 +81,7 @@ class MarketingController extends Controller
             $props += ['records' => $query->select('accounts.*')->selectSub(DB::table('suppressions')->selectRaw('1')->whereColumn('suppressions.email', 'accounts.email'), 'suppressed')->latest('updated_at')->orderByDesc('id')->paginate(20)->withQueryString(), 'filters' => $filters, 'edit' => $edit];
         }
         if ($page === 'campaigns') {
-            $props += ['records' => Campaign::withCount('deliveries')->latest('id')->paginate(15),
+            $props += ['records' => Campaign::withCount('deliveries')->orderByRaw('case when launch_request is not null and launched_at is null then 0 else 1 end')->latest('id')->paginate(15),
                 'audience' => Account::eligible()->orderBy('company')->get(Account::PREVIEW_FIELDS)->each(fn ($person) => $person->review = $person->reviewVersion($business ?? new Business)),
                 'samples' => $prospects->where('stage', '!=', 'Archived')->orderBy('company')->get(['id', 'company', 'contact', 'need', 'goal', 'segment']),
                 'variables' => Campaign::VARIABLES, 'live' => Campaign::enabled(), 'canSend' => $request->user()->can('marketing.send'),

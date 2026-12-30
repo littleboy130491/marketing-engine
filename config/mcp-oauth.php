@@ -11,6 +11,7 @@ return [
                 'Read the business profile, prospects, competitors, campaigns and content',
                 'Research companies on the web, which uses your Tavily or Firecrawl credits',
                 'Propose changes and drafts, which you approve under Agent reviews',
+                'Ask to send a campaign, which goes out only after you confirm it under Campaigns',
             ],
         ],
     ],

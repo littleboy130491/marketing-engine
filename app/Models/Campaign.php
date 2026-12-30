@@ -12,7 +12,7 @@ class Campaign extends Model
 {
     protected $guarded = ['id'];
 
-    protected $casts = ['additional_fields' => 'array', 'outcomes' => 'array'];
+    protected $casts = ['additional_fields' => 'array', 'outcomes' => 'array', 'launch_request' => 'array'];
 
     protected $appends = ['version'];
 

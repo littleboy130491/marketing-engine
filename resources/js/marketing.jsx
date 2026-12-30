@@ -1741,12 +1741,35 @@ function Composer({ draft, variables, business, samples, cancel }) {
         </form>
     );
 }
+function LaunchRequest({ request, children }) {
+    return (
+        <div className="me-notice">
+            <b>
+                An agent asks to send this to {request.ids.length} recipients
+            </b>
+            <p>
+                {request.agent} · {new Date(request.at).toLocaleString()}
+            </p>
+            <pre>{request.reason}</pre>
+            {children}
+        </div>
+    );
+}
 function Review({ draft, business, audience: all, live, canSend, cancel }) {
     const audience = all.filter(
         (a) => !draft.segment || a.segment === draft.segment,
     );
-    const f = useForm({ ids: [], confirm: false, version: draft.version });
-    const [person, show] = useState(audience[0]);
+    // An agent's request only ticks the boxes; people who are no longer eligible stay out.
+    const asked = audience.filter((a) =>
+        draft.launch_request?.ids.includes(a.id),
+    );
+    const f = useForm({
+        ids: asked.map((a) => a.id),
+        reviews: Object.fromEntries(asked.map((a) => [a.id, a.review])),
+        confirm: false,
+        version: draft.version,
+    });
+    const [person, show] = useState(asked[0] || audience[0]);
     const select = (ids) =>
         f.setData({
             ...f.data,
@@ -1768,6 +1791,16 @@ function Review({ draft, business, audience: all, live, canSend, cancel }) {
                     Back to campaigns
                 </Button>
             </Header>
+            {draft.launch_request && (
+                <LaunchRequest request={draft.launch_request}>
+                    {asked.length < draft.launch_request.ids.length && (
+                        <p>
+                            {draft.launch_request.ids.length - asked.length} of
+                            them can no longer receive it and are left out.
+                        </p>
+                    )}
+                </LaunchRequest>
+            )}
             {!live && (
                 <p>
                     Live sending is off. Configure SMTP and enable
@@ -1959,6 +1992,30 @@ function Campaigns(props) {
                                         .join(" · ")}
                                 </small>
                                 <p>{c.subject}</p>
+                                {c.launch_request && !c.launched_at && (
+                                    <LaunchRequest request={c.launch_request}>
+                                        {props.canSend && (
+                                            <button
+                                                className="me-link"
+                                                onClick={() =>
+                                                    router.post(
+                                                        url(
+                                                            "campaigns/" +
+                                                                c.id +
+                                                                "/decline-launch",
+                                                        ),
+                                                        {},
+                                                        {
+                                                            preserveScroll: true,
+                                                        },
+                                                    )
+                                                }
+                                            >
+                                                Decline request
+                                            </button>
+                                        )}
+                                    </LaunchRequest>
+                                )}
                                 {c.launched_at && (
                                     <details>
                                         <summary>View message</summary>

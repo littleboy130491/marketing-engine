@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendOutreach;
 use App\Models\Account;
 use App\Models\Business;
 use App\Models\Campaign;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Sunrice\Admin\Ai\AiToken as ApiToken;
@@ -134,7 +136,7 @@ class MarketingMcpTest extends TestCase
     {
         $this->postJson('/mcp/marketing', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])->assertUnauthorized();
         $tools = $this->rpc('tools/list')->assertOk()->json('result.tools');
-        $this->assertCount(13, $tools);
+        $this->assertCount(14, $tools);
         $this->assertNotContains('run_command', array_column($tools, 'name'));
         $this->assertNotContains('create_marketing_draft', array_column($tools, 'name'));
         $this->assertFalse($this->agent->can('marketing.send'));
@@ -142,6 +144,42 @@ class MarketingMcpTest extends TestCase
         $this->actingAs($this->agent)->get('/admin')->assertForbidden();
         $this->agent->revokePermissionTo('marketing.agent');
         $this->rpc('tools/list')->assertForbidden();
+    }
+
+    public function test_an_agent_asks_for_a_launch_and_only_a_person_sends_it(): void
+    {
+        config(['marketing.live' => true, 'mail.default' => 'smtp', 'mail.mailers.smtp.host' => 'localhost', 'mail.from.address' => 'a@example.org']);
+        Queue::fake();
+        $ready = ['kind' => 'prospects', 'stage' => 'Qualified', 'consent' => 'Form', 'consented_at' => now()];
+        $one = Account::create($ready + ['company' => 'One', 'need' => 'design', 'email' => 'one@example.org']);
+        $noNeed = Account::create($ready + ['company' => 'Two', 'email' => 'two@example.org']);
+        $noConsent = Account::create(['kind' => 'prospects', 'stage' => 'Qualified', 'company' => 'Three', 'need' => 'x', 'email' => 'three@example.org']);
+        $campaign = Campaign::create(['title' => 'Hi', 'channel' => 'Email', 'subject' => 'For {company}', 'body' => 'About {need}']);
+        $ask = fn (array $ids, bool $fail = false) => $this->tool('request_campaign_launch', ['campaign_id' => $campaign->id, 'prospect_ids' => $ids, 'reason' => 'They asked for a quote'], $fail);
+
+        $this->assertStringContainsString((string) $noConsent->id, $ask([$one->id, $noConsent->id], true));
+        $this->assertStringContainsString('Missing need', $ask([$noNeed->id], true));
+        $this->assertNull($campaign->fresh()->launch_request);
+
+        $this->assertSame(1, $ask([$one->id])['recipients']);
+        $this->assertSame([$one->id], $campaign->fresh()->launch_request['ids']);
+        $this->assertNull($campaign->fresh()->launched_at);
+        $this->assertDatabaseCount('deliveries', 0);
+
+        // The agent can't confirm its own request, with its token or signed in.
+        $launch = '/admin/marketing/campaigns/'.$campaign->id.'/launch';
+        $data = ['ids' => [$one->id], 'confirm' => true, 'version' => $campaign->fresh()->version, 'reviews' => [$one->id => $one->fresh()->reviewVersion(new Business)]];
+        $this->app['auth']->forgetGuards();
+        $this->postJson($launch, $data, ['Authorization' => 'Bearer '.$this->token])->assertUnauthorized();
+        $this->actingAs($this->agent)->post($launch, $data)->assertForbidden();
+        Queue::assertNothingPushed();
+
+        $this->actingAs($this->human)->post('/admin/marketing/campaigns/'.$campaign->id.'/decline-launch')->assertSessionHasNoErrors();
+        $this->assertNull($campaign->fresh()->launch_request);
+        $ask([$one->id]);
+        $this->actingAs($this->human)->post($launch, $data)->assertSessionHasNoErrors();
+        Queue::assertPushed(SendOutreach::class, 1);
+        $ask([$one->id], true);
     }
 
     public function test_agent_writes_and_human_edits()

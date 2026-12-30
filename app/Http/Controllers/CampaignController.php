@@ -39,6 +39,13 @@ class CampaignController extends Controller
         return back()->with('success', 'Campaign results saved.');
     }
 
+    public function declineLaunch(Campaign $campaign)
+    {
+        Campaign::whereKey($campaign)->whereNull('launched_at')->update(['launch_request' => null]);
+
+        return back()->with('success', 'Request declined. Nothing was sent.');
+    }
+
     public function launch(Request $request, Campaign $campaign)
     {
         $data = $request->validate(['ids' => 'required|array|min:1|max:500', 'ids.*' => 'integer|distinct', 'confirm' => 'accepted', 'version' => 'required|string', 'reviews' => 'required|array|max:500', 'reviews.*' => 'string|size:64']);

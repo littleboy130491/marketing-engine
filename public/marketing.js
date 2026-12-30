@@ -1718,12 +1718,23 @@ function Composer({ draft, variables, business, samples, cancel }) {
     /* @__PURE__ */ React5.createElement(Button3, { type: "submit", disabled: f.processing }, f.processing ? "Saving\u2026" : "Save draft")
   );
 }
+function LaunchRequest({ request, children }) {
+  return /* @__PURE__ */ React5.createElement("div", { className: "me-notice" }, /* @__PURE__ */ React5.createElement("b", null, "An agent asks to send this to ", request.ids.length, " recipients"), /* @__PURE__ */ React5.createElement("p", null, request.agent, " \xB7 ", new Date(request.at).toLocaleString()), /* @__PURE__ */ React5.createElement("pre", null, request.reason), children);
+}
 function Review({ draft, business, audience: all, live, canSend, cancel }) {
   const audience = all.filter(
     (a) => !draft.segment || a.segment === draft.segment
   );
-  const f = useForm3({ ids: [], confirm: false, version: draft.version });
-  const [person, show] = useState(audience[0]);
+  const asked = audience.filter(
+    (a) => draft.launch_request?.ids.includes(a.id)
+  );
+  const f = useForm3({
+    ids: asked.map((a) => a.id),
+    reviews: Object.fromEntries(asked.map((a) => [a.id, a.review])),
+    confirm: false,
+    version: draft.version
+  });
+  const [person, show] = useState(asked[0] || audience[0]);
   const select = (ids) => f.setData({
     ...f.data,
     ids,
@@ -1739,7 +1750,7 @@ function Review({ draft, business, audience: all, live, canSend, cancel }) {
       detail: "Only qualified prospects with confirmed consent appear here."
     },
     /* @__PURE__ */ React5.createElement(Button3, { variant: "outline", onClick: cancel }, "Back to campaigns")
-  ), !live && /* @__PURE__ */ React5.createElement("p", null, "Live sending is off. Configure SMTP and enable MARKETING_LIVE_SEND."), !canSend && /* @__PURE__ */ React5.createElement("p", null, "You need campaign launch permission to send."), /* @__PURE__ */ React5.createElement("div", { className: "me-grid" }, /* @__PURE__ */ React5.createElement("section", null, /* @__PURE__ */ React5.createElement("h2", null, f.data.ids.length, " of ", audience.length, " recipients selected"), /* @__PURE__ */ React5.createElement("p", null, "Segment \xB7 ", draft.segment || "All segments"), /* @__PURE__ */ React5.createElement("p", null, "Unsubscribed contacts and prospects marked Mismatch, No need or Budget unavailable are excluded."), audience.length ? /* @__PURE__ */ React5.createElement(
+  ), draft.launch_request && /* @__PURE__ */ React5.createElement(LaunchRequest, { request: draft.launch_request }, asked.length < draft.launch_request.ids.length && /* @__PURE__ */ React5.createElement("p", null, draft.launch_request.ids.length - asked.length, " of them can no longer receive it and are left out.")), !live && /* @__PURE__ */ React5.createElement("p", null, "Live sending is off. Configure SMTP and enable MARKETING_LIVE_SEND."), !canSend && /* @__PURE__ */ React5.createElement("p", null, "You need campaign launch permission to send."), /* @__PURE__ */ React5.createElement("div", { className: "me-grid" }, /* @__PURE__ */ React5.createElement("section", null, /* @__PURE__ */ React5.createElement("h2", null, f.data.ids.length, " of ", audience.length, " recipients selected"), /* @__PURE__ */ React5.createElement("p", null, "Segment \xB7 ", draft.segment || "All segments"), /* @__PURE__ */ React5.createElement("p", null, "Unsubscribed contacts and prospects marked Mismatch, No need or Budget unavailable are excluded."), audience.length ? /* @__PURE__ */ React5.createElement(
     "button",
     {
       className: "me-link",
@@ -1836,7 +1847,22 @@ function Campaigns(props) {
     },
     channel === "Ad" ? "Write an ad" : "Draft an email",
     /* @__PURE__ */ React5.createElement(Icon, { name: "arrow" })
-  )))), props.records.total > 0 && /* @__PURE__ */ React5.createElement("section", null, props.records.data.map((c) => /* @__PURE__ */ React5.createElement("div", { className: "me-row", key: c.id }, /* @__PURE__ */ React5.createElement("div", null, /* @__PURE__ */ React5.createElement("small", null, c.channel, " \xB7", " ", c.launched_at ? "Launched" : "Draft"), /* @__PURE__ */ React5.createElement("h2", null, c.title), /* @__PURE__ */ React5.createElement("small", null, [c.segment, c.objective].filter(Boolean).join(" \xB7 ")), /* @__PURE__ */ React5.createElement("p", null, c.subject), c.launched_at && /* @__PURE__ */ React5.createElement("details", null, /* @__PURE__ */ React5.createElement("summary", null, "View message"), /* @__PURE__ */ React5.createElement("pre", null, c.body))), /* @__PURE__ */ React5.createElement("div", { className: "me-actions" }, c.launched_at ? props.stats[c.id]?.map((s) => /* @__PURE__ */ React5.createElement("span", { className: "me-tag", key: s.status }, s.total, " ", s.status)) : /* @__PURE__ */ React5.createElement(React5.Fragment, null, /* @__PURE__ */ React5.createElement(
+  )))), props.records.total > 0 && /* @__PURE__ */ React5.createElement("section", null, props.records.data.map((c) => /* @__PURE__ */ React5.createElement("div", { className: "me-row", key: c.id }, /* @__PURE__ */ React5.createElement("div", null, /* @__PURE__ */ React5.createElement("small", null, c.channel, " \xB7", " ", c.launched_at ? "Launched" : "Draft"), /* @__PURE__ */ React5.createElement("h2", null, c.title), /* @__PURE__ */ React5.createElement("small", null, [c.segment, c.objective].filter(Boolean).join(" \xB7 ")), /* @__PURE__ */ React5.createElement("p", null, c.subject), c.launch_request && !c.launched_at && /* @__PURE__ */ React5.createElement(LaunchRequest, { request: c.launch_request }, props.canSend && /* @__PURE__ */ React5.createElement(
+    "button",
+    {
+      className: "me-link",
+      onClick: () => router2.post(
+        url2(
+          "campaigns/" + c.id + "/decline-launch"
+        ),
+        {},
+        {
+          preserveScroll: true
+        }
+      )
+    },
+    "Decline request"
+  )), c.launched_at && /* @__PURE__ */ React5.createElement("details", null, /* @__PURE__ */ React5.createElement("summary", null, "View message"), /* @__PURE__ */ React5.createElement("pre", null, c.body))), /* @__PURE__ */ React5.createElement("div", { className: "me-actions" }, c.launched_at ? props.stats[c.id]?.map((s) => /* @__PURE__ */ React5.createElement("span", { className: "me-tag", key: s.status }, s.total, " ", s.status)) : /* @__PURE__ */ React5.createElement(React5.Fragment, null, /* @__PURE__ */ React5.createElement(
     Button3,
     {
       variant: "outline",

@@ -38,7 +38,7 @@ Call `marketing_docs` with `{}` for this guide, or use `resources/read` with URI
 
 1. Run the **market_brief** prompt with your website and target market. Have the agent compare competitors and propose a profile. Approve the profile before relying on it for prospect research.
 2. Run **prospect_research** with a target segment. Verify buying signals and revise any unsupported claims in Reviews.
-3. Run **campaign_experiment** to analyze prior performance, preview messages and propose a test. After approval, find the draft in Campaigns. A person selects eligible recipients and confirms launch.
+3. Run **campaign_experiment** to analyze prior performance, preview messages and propose a test. After approval, find the draft in Campaigns. The agent can choose recipients and ask for the launch with request_campaign_launch. A person checks the message and recipients in Campaigns and confirms. Nothing is sent before that.
 
 Clients without prompt support can ask the agent to follow these steps directly.
 
@@ -56,6 +56,7 @@ Clients without prompt support can ask the agent to follow these steps directly.
 | propose_competitor | Pricing, conversion path, proof, gaps and recommended response |
 | propose_campaign | Personalized email or ad copy, hypothesis, metric and decision rule |
 | preview_marketing_message | Render draft or unsaved copy for a prospect without sending |
+| request_campaign_launch | Ask a person to send a saved email campaign to chosen prospects. Sends nothing |
 | marketing_reviews | Review status, feedback and human adjustments |
 
 Each proposal requires changes and reason. Cite the evidence and explain uncertainty. Supply record_id and version from marketing_records when updating. Omit untouched fields. An identical retry returns the pending review. A different proposal for the same target must wait for review. If a record changed after submission, return the proposal and have the agent re-read the record.
