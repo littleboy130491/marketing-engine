@@ -3975,23 +3975,23 @@
         },
         {
             "name": "sunrice/mcp-oauth",
-            "version": "v0.1.0",
+            "version": "v0.1.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Digital-Citra-Kreatif/sunrice-mcp-oauth.git",
-                "reference": "24ca3ab805a67bb02072906a3d0b063a66aaef14"
+                "reference": "2d853fe4d19f7c13f62644169b5e6b1b72163609"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Digital-Citra-Kreatif/sunrice-mcp-oauth/zipball/24ca3ab805a67bb02072906a3d0b063a66aaef14",
-                "reference": "24ca3ab805a67bb02072906a3d0b063a66aaef14",
+                "url": "https://api.github.com/repos/Digital-Citra-Kreatif/sunrice-mcp-oauth/zipball/2d853fe4d19f7c13f62644169b5e6b1b72163609",
+                "reference": "2d853fe4d19f7c13f62644169b5e6b1b72163609",
                 "shasum": ""
             },
             "require": {
                 "illuminate/contracts": "^13.0",
                 "illuminate/support": "^13.0",
                 "php": "^8.4",
-                "sunrice/admin": "^0.8.30"
+                "sunrice/admin": "^0.8.23"
             },
             "require-dev": {
                 "larastan/larastan": "^3.0",
@@ -4044,10 +4044,10 @@
                 "sunrice"
             ],
             "support": {
-                "source": "https://github.com/Digital-Citra-Kreatif/sunrice-mcp-oauth/tree/v0.1.0",
+                "source": "https://github.com/Digital-Citra-Kreatif/sunrice-mcp-oauth/tree/v0.1.2",
                 "issues": "https://github.com/Digital-Citra-Kreatif/sunrice-mcp-oauth/issues"
             },
-            "time": "2026-12-30T09:00:22+00:00"
+            "time": "2026-12-30T09:15:22+00:00"
         },
         {
             "name": "symfony/clock",
