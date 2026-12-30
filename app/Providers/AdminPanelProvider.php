@@ -11,6 +11,7 @@ use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\PanelProvider;
 use Sunrice\Admin\Permissions\Permission;
+use Sunrice\McpOAuth\McpOAuthPlugin;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -18,6 +19,7 @@ class AdminPanelProvider extends PanelProvider
     {
         $panel->path('admin')->brand('Marketing Engine')
             ->middleware([RestrictAgentPanel::class])
+            ->plugin(McpOAuthPlugin::make())
             ->tools(...MarketingServer::TOOLS)
             ->tools(CreateMarketingDraft::class)
             ->permissions(

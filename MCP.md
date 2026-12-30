@@ -16,6 +16,16 @@ The local process has the privileges of the OS user who starts it. Only run it w
 
 ## HTTP connection
 
+Claude, Codex, Antigravity and ChatGPT can sign in without a token (OAuth). Give them the address below, sign in to the panel when the browser opens and press Approve. Access works only at /mcp/marketing, runs with the permissions of the person who approved it, lasts 90 days and can be ended under AI access. Clients that need a new web address are listed in config/mcp-oauth.php (redirect_hosts).
+
+```bash
+claude mcp add --transport http marketing https://YOUR-DOMAIN/mcp/marketing && claude mcp login marketing
+codex mcp add marketing --url https://YOUR-DOMAIN/mcp/marketing && codex mcp login marketing
+agy mcp add marketing https://YOUR-DOMAIN/mcp/marketing
+```
+
+In Antigravity, open `/mcp`, choose the server, then Authenticate. The rest of this section is for clients that use a token instead.
+
 Use the reachable HTTPS address of your installation followed by `/mcp/marketing`. The local .test domain is only usable on machines that can resolve and reach it. Generate a token for a dedicated agent with `php artisan sunrice:ai-token agent@marketing-engine.test --name="Research"`. Store the token in the client’s secret store and set the Authorization header to Bearer followed by a space and the token. Never add tokens to .mcp.json. List tokens with `php artisan sunrice:ai-token agent@marketing-engine.test --list` and revoke by ID with `--revoke=ID`.
 
 HTTP uses Sunrice bearer authentication. Sunrice requires sunrice.access and sunrice.ai.connect for bearer tokens. The dedicated marketing.agent account is blocked from the panel and cannot edit consent, approve proposals or launch campaigns. The general Sunrice /mcp server also accepts Sunrice tokens with their role permissions and exposes other tools. Use /mcp/marketing for the dedicated marketing tools. Avoid using an administrator token.

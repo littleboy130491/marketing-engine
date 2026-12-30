@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "205747d3b42f12dc5a2aaec9822d944c",
+    "content-hash": "0aaa0ccdac53dd005a15e0ef78c41b8d",
     "packages": [
         {
             "name": "brick/math",
@@ -3972,6 +3972,82 @@
                 "source": "https://github.com/Digital-Citra-Kreatif/sunrice-admin/tree/v0.8.30"
             },
             "time": "2026-12-25T04:53:45+00:00"
+        },
+        {
+            "name": "sunrice/mcp-oauth",
+            "version": "v0.1.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/Digital-Citra-Kreatif/sunrice-mcp-oauth.git",
+                "reference": "24ca3ab805a67bb02072906a3d0b063a66aaef14"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/Digital-Citra-Kreatif/sunrice-mcp-oauth/zipball/24ca3ab805a67bb02072906a3d0b063a66aaef14",
+                "reference": "24ca3ab805a67bb02072906a3d0b063a66aaef14",
+                "shasum": ""
+            },
+            "require": {
+                "illuminate/contracts": "^13.0",
+                "illuminate/support": "^13.0",
+                "php": "^8.4",
+                "sunrice/admin": "^0.8.30"
+            },
+            "require-dev": {
+                "larastan/larastan": "^3.0",
+                "laravel/pint": "^1.0",
+                "orchestra/testbench": "^11.0",
+                "pestphp/pest": "^4.0",
+                "pestphp/pest-plugin-laravel": "^4.1"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Sunrice\\McpOAuth\\McpOAuthServiceProvider"
+                    ],
+                    "sunrice-plugins": [
+                        "Sunrice\\McpOAuth\\McpOAuthPlugin"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Sunrice\\McpOAuth\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Sunrice\\McpOAuth\\Tests\\": "tests/"
+                }
+            },
+            "scripts": {
+                "test": [
+                    "pest"
+                ],
+                "lint": [
+                    "pint --test"
+                ],
+                "analyse": [
+                    "phpstan analyse --memory-limit=1G"
+                ]
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "OAuth sign-in for the MCP servers of a Sunrice Admin app: connect Claude, Codex, Antigravity and ChatGPT without copying tokens.",
+            "keywords": [
+                "admin",
+                "laravel",
+                "mcp",
+                "oauth",
+                "sunrice"
+            ],
+            "support": {
+                "source": "https://github.com/Digital-Citra-Kreatif/sunrice-mcp-oauth/tree/v0.1.0",
+                "issues": "https://github.com/Digital-Citra-Kreatif/sunrice-mcp-oauth/issues"
+            },
+            "time": "2026-12-30T09:00:22+00:00"
         },
         {
             "name": "symfony/clock",
