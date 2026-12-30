@@ -640,6 +640,7 @@ function Overview({
     stages,
     campaignCount,
     pendingReviews,
+    dueInsights,
     actions,
     segments,
 }) {
@@ -716,6 +717,16 @@ function Overview({
                     <Go primary to="reviews">
                         Review changes <Icon name="arrow" />
                     </Go>
+                </div>
+            )}
+            {dueInsights > 0 && (
+                <div className="me-notice me-heading">
+                    <b>
+                        {dueInsights}{" "}
+                        {dueInsights === 1 ? "insight is" : "insights are"} due
+                        for a check
+                    </b>
+                    <Go to="insights?show=due">Check now →</Go>
                 </div>
             )}
             {next && (

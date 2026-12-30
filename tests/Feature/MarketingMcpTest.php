@@ -6,6 +6,8 @@ use App\Jobs\SendOutreach;
 use App\Models\Account;
 use App\Models\Business;
 use App\Models\Campaign;
+use App\Models\ContentIdea;
+use App\Models\Insight;
 use App\Models\MarketingReview;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -79,7 +81,7 @@ class MarketingMcpTest extends TestCase
             ['type' => 'Document', 'url' => 'https://example.org/notes'],
         ];
         $extra = [['label' => 'Sample size', 'value' => '12 interviews']];
-        $changes = ['title' => 'Booking friction', 'finding' => 'Guests asked about fees', 'relevance' => 'Potential checkout friction', 'confidence' => 'Low', 'observed_on' => '2026-06-01', 'links' => $links, 'additional_fields' => $extra];
+        $changes = ['title' => 'Booking friction', 'finding' => 'Guests asked about fees', 'relevance' => 'Potential checkout friction', 'confidence' => 'Low', 'lifespan' => 'Evergreen', 'observed_on' => today()->toDateString(), 'links' => $links, 'additional_fields' => $extra];
         $id = $this->tool('propose_insight', ['reason' => 'Interviews', 'changes' => $changes])['review_id'];
         $this->assertDatabaseCount('insights', 0);
         $this->assertSame(0, $this->tool('marketing_records', ['kind' => 'insights'])['total']);
@@ -126,11 +128,73 @@ class MarketingMcpTest extends TestCase
             $this->actingAs($this->agent)->post('/admin/marketing/'.$slug, $draft)->assertForbidden();
             $this->actingAs($this->human)->get('/admin/marketing/'.$slug)->assertOk();
         }
-        $this->post('/admin/marketing/insights', ['title' => 'Test', 'finding' => 'Question', 'relevance' => 'Buyer education'])->assertSessionHasNoErrors();
+        $this->post('/admin/marketing/insights', ['title' => 'Test', 'finding' => 'Question', 'relevance' => 'Buyer education', 'lifespan' => 'Evergreen'])->assertSessionHasNoErrors();
         $this->get('/admin/marketing/content-ideas?insight_id=1&create=1')->assertOk()->assertViewHas('page', fn ($p) => data_get($p, 'props.edit.insight_id') === 1);
         $this->post('/admin/marketing/content-ideas', $draft + ['insight_id' => 1])->assertSessionHasNoErrors();
         $this->get('/admin/marketing/content-ideas?search=comparison')->assertOk()->assertSee('Guide');
         $this->get('/admin/marketing/insights?edit=1')->assertOk()->assertSee('Buyer education');
+    }
+
+    public function test_outdated_insights_leave_the_context_but_not_the_history(): void
+    {
+        $this->travelTo('2026-12-30');
+        $base = ['finding' => 'F', 'relevance' => 'R'];
+        $save = function (array $values) use ($base): Insight {
+            $this->actingAs($this->human)->post('/admin/marketing/insights', $values + $base)->assertSessionHasNoErrors();
+
+            return Insight::latest('id')->first();
+        };
+        $evergreen = $save(['title' => 'Evergreen', 'lifespan' => 'Evergreen', 'observed_on' => '2026-12-29']);
+        $autumn = $save(['title' => 'Autumn', 'lifespan' => 'Periodical', 'period_from' => '2026-08-01', 'period_to' => '2026-11-30']);
+        $paused = $save(['title' => 'Paused', 'lifespan' => 'Situational', 'holds_while' => 'Ads are paused']);
+        $this->assertSame(['2027-12-29', '2027-02-28', '2027-01-30'], [$evergreen->review_at, $autumn->review_at, $paused->review_at]);
+
+        // Each type asks for what it depends on.
+        foreach ([['lifespan' => 'Periodical'], ['lifespan' => 'Periodical', 'period_from' => '2026-02-01', 'period_to' => '2026-01-01'], ['lifespan' => 'Situational'], []] as $bad) {
+            $this->tool('propose_insight', ['reason' => 'x', 'changes' => $base + ['title' => 'Bad'] + $bad], true);
+        }
+
+        // Past its date: still there, but marked and last.
+        $this->travelTo('2027-02-01');
+        $context = $this->tool('marketing_context');
+        $this->assertSame(['Current', 'Current', 'Due for a check'], array_column($context['insights_in_use'], 'freshness'));
+        $this->assertSame('Paused', $context['insights_in_use'][2]['title']);
+        $this->actingAs($this->human)->get('/admin/marketing/insights?show=due')->assertOk()->assertViewHas('page', fn ($p) => array_column(data_get($p, 'props.records.data'), 'title') === ['Paused'] && data_get($p, 'props.dueInsights') === 1);
+        $this->post('/admin/marketing/insights/'.$paused->id.'/confirm')->assertSessionHasNoErrors();
+        $this->assertSame('2027-03-01', $paused->fresh()->review_at);
+
+        // Newer data replaces it with one approval; the old numbers stay.
+        $review = $this->tool('propose_insight', ['reason' => 'New data', 'changes' => $base + ['title' => 'Winter', 'lifespan' => 'Periodical', 'period_from' => '2026-12-01', 'period_to' => '2027-01-31', 'supersedes_id' => $autumn->id]])['review_id'];
+        $this->decide($review, ['decision' => 'approved'])->assertSessionHasNoErrors();
+        $winter = Insight::latest('id')->first();
+        $this->assertNotContains('Autumn', array_column($this->tool('marketing_context')['insights_in_use'], 'title'));
+        $this->assertNotContains('Autumn', array_column($this->tool('marketing_records', ['kind' => 'insights'])['records'], 'title'));
+        $old = collect($this->tool('marketing_records', ['kind' => 'insights', 'history' => true])['records'])->firstWhere('title', 'Autumn');
+        $this->assertSame(['Replaced', $winter->id], [$old['freshness'], $old['replaced_by']]);
+        $this->assertSame('Replaced', $this->tool('marketing_records', ['kind' => 'insights', 'record_id' => $autumn->id])['freshness']);
+
+        // Never in a circle: both would disappear.
+        $this->actingAs($this->human)->post('/admin/marketing/insights/'.$autumn->id, $base + ['title' => 'Autumn', 'lifespan' => 'Periodical', 'period_from' => '2026-08-01', 'period_to' => '2026-11-30', 'supersedes_id' => $winter->id])->assertSessionHasErrors('supersedes_id');
+
+        // Archived ones leave too, and an idea built on old data says so.
+        ContentIdea::create(['title' => 'Idea', 'angle' => 'A', 'insight_id' => $autumn->id, 'status' => 'Backlog']);
+        $this->assertSame('Replaced', $this->tool('marketing_records', ['kind' => 'content_ideas'])['records'][0]['insight_freshness']);
+        $evergreen->update(['status' => 'Archived']);
+        $this->assertNotContains('Evergreen', array_column($this->tool('marketing_context')['insights_in_use'], 'title'));
+        $this->assertSame(1, $this->tool('marketing_records', ['kind' => 'insights', 'status' => 'Archived'])['total']);
+        foreach (['', '?show=history', '?show=all', '?status=Archived'] as $query) {
+            $this->actingAs($this->human)->get('/admin/marketing/insights'.$query)->assertOk();
+        }
+    }
+
+    public function test_a_reviewer_completes_an_insight_proposed_before_lifespans(): void
+    {
+        $changes = ['title' => 'Old proposal', 'finding' => 'F', 'relevance' => 'R', 'status' => 'Active'];
+        $review = MarketingReview::create(['kind' => 'insights', 'subject' => 'Old proposal', 'original' => [], 'changes' => $changes, 'reason' => 'x', 'agent' => 'Test', 'author_id' => $this->agent->id, 'status' => 'pending', 'pending_key' => 'k']);
+        $this->decide($review->id, ['decision' => 'approved'])->assertSessionHasErrors('lifespan');
+        $this->decide($review->id, ['decision' => 'approved', 'changes' => $changes + ['segment' => 'Not proposed', 'lifespan' => 'Evergreen']])->assertSessionHasErrors('changes');
+        $this->decide($review->id, ['decision' => 'approved', 'changes' => $changes + ['lifespan' => 'Situational', 'holds_while' => 'Ads are paused']])->assertSessionHasNoErrors();
+        $this->assertSame('Ads are paused', Insight::sole()->holds_while);
     }
 
     public function test_auth_and_tools()

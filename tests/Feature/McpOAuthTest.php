@@ -95,6 +95,16 @@ class McpOAuthTest extends TestCase
         $this->assertStringContainsString('Already reviewed', $call('decide_marketing_reviews', ['decision' => 'approved', 'user_said' => 'x', 'reviews' => [['review_id' => $three, 'subject' => 'Three']]])['content'][0]['text']);
     }
 
+    public function test_the_user_adds_a_missing_lifespan_in_the_chat(): void
+    {
+        $token = $this->connect($this->admin());
+        $review = MarketingReview::create(['kind' => 'insights', 'subject' => 'Old', 'original' => [], 'changes' => ['title' => 'Old', 'finding' => 'F', 'relevance' => 'R'], 'reason' => 'x', 'agent' => 'Test', 'status' => 'pending', 'pending_key' => 'k']);
+        $decide = fn (array $extra) => json_decode($this->rpc('/mcp/marketing', $token, 'tools/call', ['name' => 'decide_marketing_reviews', 'arguments' => ['decision' => 'approved', 'user_said' => 'ya', 'reviews' => [['review_id' => $review->id, 'subject' => 'Old'] + $extra]]])->json('result.content.0.text'), true)['results'][0];
+        $this->assertStringContainsString('Choose the type of knowledge', $decide([])['error']);
+        $this->assertSame('approved', $decide(['lifespan' => 'Periodical', 'period_from' => '2026-08-01', 'period_to' => '2026-11-30'])['status']);
+        $this->assertDatabaseHas('insights', ['title' => 'Old', 'lifespan' => 'Periodical', 'review_at' => '2027-02-28']);
+    }
+
     public function test_people_without_marketing_access_cannot_connect(): void
     {
         $user = User::factory()->create()->givePermissionTo(Permission::whereIn('name', ['sunrice.access', 'sunrice.ai.connect'])->get());

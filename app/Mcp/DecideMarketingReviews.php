@@ -2,6 +2,7 @@
 
 namespace App\Mcp;
 
+use App\Models\Insight;
 use App\Models\MarketingReview;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Auth;
@@ -33,6 +34,10 @@ class DecideMarketingReviews extends MarketingTool
             'reviews' => $schema->array()->min(1)->max(20)->items($schema->object([
                 'review_id' => $schema->integer()->required(),
                 'subject' => $schema->string()->description('Exactly as in marketing_reviews. The user sees it when asked to confirm.')->required(),
+                'lifespan' => $schema->string()->enum(array_keys(Insight::CHECK_MONTHS))->description('Only for approving an insight whose proposal lacks it. Suggest one and let the user confirm.'),
+                'period_from' => $schema->string()->description('YYYY-MM-DD. With lifespan Periodical.'),
+                'period_to' => $schema->string()->description('YYYY-MM-DD. With lifespan Periodical.'),
+                'holds_while' => $schema->string()->max(250)->description('The condition. With lifespan Situational.'),
             ])->withoutAdditionalProperties())->description('Only the proposals the user decided on.')->required(),
             'user_said' => $schema->string()->max(500)->description('The user\'s own words of approval or refusal, quoted from this conversation. Kept with the review.')->required(),
             'feedback' => $schema->string()->max(2000)->description('What to change (required when returning), or why it was rejected.'),
@@ -47,6 +52,7 @@ class DecideMarketingReviews extends MarketingTool
             'reviews' => 'required|array|min:1|max:20',
             'reviews.*.review_id' => 'required|integer|min:1|distinct',
             'reviews.*.subject' => 'required|string',
+            ...array_fill_keys(array_map(fn ($key) => 'reviews.*.'.$key, Insight::VALIDITY), 'sometimes|string|max:250'),
             'user_said' => 'required|string|max:500',
             'feedback' => 'nullable|required_if:decision,returned|string|max:2000',
         ]);
@@ -61,7 +67,7 @@ class DecideMarketingReviews extends MarketingTool
                 if ($review?->subject !== $row['subject']) {
                     throw ValidationException::withMessages(['subject' => 'No review with this ID and subject. Read marketing_reviews again.']);
                 }
-                $review->decide(['decision' => $a['decision'], 'feedback' => $note]);
+                $review->decide(['decision' => $a['decision'], 'feedback' => $note, 'changes' => array_intersect_key($row, array_flip(Insight::VALIDITY))]);
                 $results[] = ['review_id' => $review->id, 'status' => $a['decision'], 'record_id' => $review->refresh()->record_id];
             } catch (ValidationException $e) {
                 $results[] = ['review_id' => $row['review_id'], 'status' => 'not saved', 'error' => implode(' ', $e->validator->errors()->all())];

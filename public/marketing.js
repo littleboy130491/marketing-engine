@@ -194,9 +194,65 @@ var {
   ui: { Button }
 } = admin;
 var url = (path) => adminUrl2("marketing/" + path);
-function InsightSelect({ options, ...props }) {
-  return /* @__PURE__ */ React3.createElement("select", { ...props }, /* @__PURE__ */ React3.createElement("option", { value: "" }, "No linked insight"), options.map((row) => /* @__PURE__ */ React3.createElement("option", { key: row.id, value: row.id }, "#", row.id, " \xB7 ", row.title)));
+function InsightSelect({
+  options,
+  empty = "No linked insight",
+  ...props
+}) {
+  return /* @__PURE__ */ React3.createElement("select", { ...props }, /* @__PURE__ */ React3.createElement("option", { value: "" }, empty), options.map((row) => /* @__PURE__ */ React3.createElement("option", { key: row.id, value: row.id }, "#", row.id, " \xB7 ", row.title, row.freshness !== "Current" ? ` (${row.freshness})` : "")));
 }
+var VALIDITY = ["lifespan", "period_from", "period_to", "holds_while"];
+var LIFESPANS = {
+  Evergreen: ["Holds across periods", "Checked again every 12 months."],
+  Periodical: [
+    "Describes one period",
+    "Checked again 3 months after the period ends. Newer data replaces it, and this stays as history."
+  ],
+  Situational: [
+    "Holds while something lasts",
+    "Checked again every month."
+  ]
+};
+function Validity({ values, errors = {}, onChange, name }) {
+  const kind = values.lifespan;
+  const input = (key, label, props) => /* @__PURE__ */ React3.createElement("label", null, label, " *", /* @__PURE__ */ React3.createElement(
+    "input",
+    {
+      name: key,
+      required: true,
+      value: values[key] ?? "",
+      "aria-invalid": !!errors[key],
+      onChange: (e) => onChange({ [key]: e.target.value }),
+      ...props
+    }
+  ), errors[key] && /* @__PURE__ */ React3.createElement("small", { className: "me-error" }, errors[key]));
+  return /* @__PURE__ */ React3.createElement("fieldset", { className: "me-validity me-wide" }, /* @__PURE__ */ React3.createElement("legend", null, "Type of knowledge *"), /* @__PURE__ */ React3.createElement("div", { className: "me-lifespans" }, Object.entries(LIFESPANS).map(([key, [hint]]) => /* @__PURE__ */ React3.createElement("label", { key }, /* @__PURE__ */ React3.createElement(
+    "input",
+    {
+      type: "radio",
+      name,
+      required: true,
+      checked: kind === key,
+      onChange: () => onChange({ lifespan: key })
+    }
+  ), /* @__PURE__ */ React3.createElement("span", null, /* @__PURE__ */ React3.createElement("b", null, key), /* @__PURE__ */ React3.createElement("small", null, hint))))), errors.lifespan && !kind && /* @__PURE__ */ React3.createElement("small", { className: "me-error" }, errors.lifespan), kind === "Periodical" && /* @__PURE__ */ React3.createElement("div", { className: "me-grid" }, input("period_from", "Data from", { type: "date" }), input("period_to", "Data until", {
+    type: "date",
+    min: values.period_from || void 0
+  })), kind === "Situational" && input("holds_while", "True as long as", {
+    maxLength: 250,
+    placeholder: "e.g. Meta ads are paused"
+  }), kind && /* @__PURE__ */ React3.createElement("small", null, LIFESPANS[kind][1]));
+}
+var day = (date) => (/* @__PURE__ */ new Date(date + "T00:00")).toLocaleDateString(void 0, {
+  day: "numeric",
+  month: "short",
+  year: "numeric"
+});
+var validityText = (row) => [
+  row.lifespan,
+  row.lifespan === "Periodical" && row.period_from && day(row.period_from) + " \u2013 " + day(row.period_to),
+  row.lifespan === "Situational" && row.holds_while && "while: " + row.holds_while
+].filter(Boolean).join(" \xB7 ");
 function EditorialEditor({
   page,
   kind,
@@ -232,24 +288,35 @@ function EditorialEditor({
       /* @__PURE__ */ React3.createElement(Button, { disabled: f.processing }, "Save ", name)
     ),
     /* @__PURE__ */ React3.createElement(Errors2, { form: f }),
-    Object.entries(strategyFields[kind]).map(([group, fields]) => /* @__PURE__ */ React3.createElement("section", { key: group }, /* @__PURE__ */ React3.createElement("h2", null, group), /* @__PURE__ */ React3.createElement("div", { className: "me-grid" }, Object.entries(fields).map(
+    Object.entries(strategyFields[kind]).map(([group, fields]) => /* @__PURE__ */ React3.createElement("section", { key: group }, /* @__PURE__ */ React3.createElement("h2", null, group), /* @__PURE__ */ React3.createElement("div", { className: "me-grid" }, fields.lifespan && /* @__PURE__ */ React3.createElement(
+      Validity,
+      {
+        name: "lifespan",
+        values: f.data,
+        errors: f.errors,
+        onChange: (next) => f.setData({ ...f.data, ...next })
+      }
+    ), Object.entries(fields).filter(([key]) => !VALIDITY.includes(key)).map(
       ([key, [label, hint, type]]) => type === "insight" ? /* @__PURE__ */ React3.createElement("label", { key, className: "me-wide" }, label, /* @__PURE__ */ React3.createElement(
         InsightSelect,
         {
-          options: insightOptions,
-          value: f.data.insight_id ?? "",
+          options: insightOptions.filter(
+            (i) => !insight || i.id !== record.id
+          ),
+          empty: insight ? "Nothing, this is a new finding" : void 0,
+          value: f.data[key] ?? "",
           onChange: (e) => f.setData(
-            "insight_id",
+            key,
             e.target.value || null
           )
         }
-      )) : /* @__PURE__ */ React3.createElement(
+      ), insight && /* @__PURE__ */ React3.createElement("small", null, "The older one moves to History and agents stop using it.")) : /* @__PURE__ */ React3.createElement(
         Field2,
         {
           key,
           form: f,
           name: key,
-          label,
+          label: key === "review_at" ? label + " (blank: set for you)" : label,
           placeholder: hint,
           required: requiredFields.includes(key),
           wide: key === "title" || type === "area",
@@ -287,6 +354,7 @@ function Editorial(props) {
     insightOptions = [],
     statuses,
     Header: Header2,
+    dueInsights,
     Pager: Pager2
   } = props;
   const insight = kind === "insights";
@@ -294,6 +362,7 @@ function Editorial(props) {
   const search = useForm({
     search: filters.search ?? "",
     status: filters.status ?? "",
+    show: filters.show ?? "",
     insight_id: filters.insight_id ?? ""
   });
   const name = insight ? "insight" : "content idea";
@@ -328,7 +397,7 @@ function Editorial(props) {
       "New ",
       name
     )
-  ), /* @__PURE__ */ React3.createElement("section", null, /* @__PURE__ */ React3.createElement(
+  ), insight && dueInsights > 0 && filters.show !== "due" && /* @__PURE__ */ React3.createElement("div", { className: "me-notice me-heading" }, /* @__PURE__ */ React3.createElement("b", null, dueInsights, " ", dueInsights === 1 ? "insight is" : "insights are", " due for a check"), /* @__PURE__ */ React3.createElement(Link, { className: "me-link", href: url("insights?show=due") }, "Check now \u2192")), /* @__PURE__ */ React3.createElement("section", null, /* @__PURE__ */ React3.createElement(
     "form",
     {
       className: "me-library-filter",
@@ -365,6 +434,18 @@ function Editorial(props) {
       /* @__PURE__ */ React3.createElement("option", { value: "" }, "All statuses"),
       statuses.map((s) => /* @__PURE__ */ React3.createElement("option", { key: s }, s))
     ),
+    insight && /* @__PURE__ */ React3.createElement(
+      "select",
+      {
+        "aria-label": "Filter by freshness",
+        value: search.data.show,
+        onChange: (e) => search.setData("show", e.target.value)
+      },
+      /* @__PURE__ */ React3.createElement("option", { value: "" }, "In use"),
+      /* @__PURE__ */ React3.createElement("option", { value: "due" }, "Due for a check"),
+      /* @__PURE__ */ React3.createElement("option", { value: "history" }, "History"),
+      /* @__PURE__ */ React3.createElement("option", { value: "all" }, "Everything")
+    ),
     !insight && /* @__PURE__ */ React3.createElement(
       "select",
       {
@@ -390,7 +471,9 @@ function Editorial(props) {
     const source = insightOptions.find(
       (i) => i.id === row.insight_id
     );
-    return /* @__PURE__ */ React3.createElement("article", { key: row.id, className: "me-library-item" }, /* @__PURE__ */ React3.createElement("div", { className: "me-actions" }, row.status && /* @__PURE__ */ React3.createElement("span", { className: "me-tag" }, row.status), /* @__PURE__ */ React3.createElement("small", null, [
+    return /* @__PURE__ */ React3.createElement("article", { key: row.id, className: "me-library-item" }, /* @__PURE__ */ React3.createElement("div", { className: "me-actions" }, row.status && /* @__PURE__ */ React3.createElement("span", { className: "me-tag" }, row.status), ["Due for a check", "Replaced"].includes(
+      row.freshness
+    ) && /* @__PURE__ */ React3.createElement("span", { className: "me-tag me-tag-warn" }, row.freshness), /* @__PURE__ */ React3.createElement("small", null, [
       "#" + row.id,
       row.topic,
       row.segment,
@@ -399,7 +482,20 @@ function Editorial(props) {
       row.format,
       row.observed_on && "Observed " + row.observed_on,
       row.target_date && "Target " + row.target_date
-    ].filter(Boolean).join(" \xB7 "))), /* @__PURE__ */ React3.createElement("h2", null, row.title), /* @__PURE__ */ React3.createElement("p", null, row.finding || row.angle), row.relevance && /* @__PURE__ */ React3.createElement("p", null, /* @__PURE__ */ React3.createElement("b", null, "Why it matters "), row.relevance), source && /* @__PURE__ */ React3.createElement(
+    ].filter(Boolean).join(" \xB7 "))), /* @__PURE__ */ React3.createElement("h2", null, row.title), /* @__PURE__ */ React3.createElement("p", null, row.finding || row.angle), row.relevance && /* @__PURE__ */ React3.createElement("p", null, /* @__PURE__ */ React3.createElement("b", null, "Why it matters "), row.relevance), row.lifespan && /* @__PURE__ */ React3.createElement("p", null, /* @__PURE__ */ React3.createElement("b", null, "Holds "), validityText(row), row.freshness === "Current" && row.review_at && " \xB7 check again " + day(row.review_at), row.freshness === "Due for a check" && " \xB7 check was due " + day(row.review_at)), row.successor && /* @__PURE__ */ React3.createElement(
+      Link,
+      {
+        href: url(
+          "insights?edit=" + row.successor.id
+        ),
+        className: "me-link"
+      },
+      "Replaced by #",
+      row.successor.id,
+      " \xB7",
+      " ",
+      row.successor.title
+    ), source && /* @__PURE__ */ React3.createElement(
       Link,
       {
         href: url("insights?edit=" + source.id),
@@ -409,7 +505,38 @@ function Editorial(props) {
       source.id,
       " \xB7 ",
       source.title
-    ), row.links?.length > 0 && /* @__PURE__ */ React3.createElement("details", null, /* @__PURE__ */ React3.createElement("summary", null, row.links.length, " linked", " ", row.links.length === 1 ? "reference" : "references"), /* @__PURE__ */ React3.createElement(SavedLinks, { links: row.links })), /* @__PURE__ */ React3.createElement("div", { className: "me-actions" }, /* @__PURE__ */ React3.createElement(
+    ), source && source.freshness !== "Current" && /* @__PURE__ */ React3.createElement("p", { className: "me-error" }, {
+      "Due for a check": "This insight is due for a check. Verify it before you publish.",
+      Replaced: "This insight was replaced by newer data. Review the idea.",
+      Archived: "This insight is archived. Review the idea."
+    }[source.freshness]), row.links?.length > 0 && /* @__PURE__ */ React3.createElement("details", null, /* @__PURE__ */ React3.createElement("summary", null, row.links.length, " linked", " ", row.links.length === 1 ? "reference" : "references"), /* @__PURE__ */ React3.createElement(SavedLinks, { links: row.links })), /* @__PURE__ */ React3.createElement("div", { className: "me-actions" }, row.freshness === "Due for a check" && /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement(
+      Button,
+      {
+        onClick: () => router.post(
+          url(
+            "insights/" + row.id + "/confirm"
+          ),
+          {},
+          { preserveScroll: true }
+        )
+      },
+      "Still true"
+    ), /* @__PURE__ */ React3.createElement(
+      Button,
+      {
+        variant: "outline",
+        onClick: () => start({
+          supersedes_id: row.id,
+          title: row.title,
+          topic: row.topic,
+          segment: row.segment,
+          lifespan: row.lifespan,
+          holds_while: row.holds_while,
+          status: statuses[0]
+        })
+      },
+      "Replace with newer data"
+    )), /* @__PURE__ */ React3.createElement(
       Button,
       {
         variant: "outline",
@@ -578,7 +705,23 @@ function Proposal({ item, fields }) {
   const pending = item.status === "pending";
   const form = useForm2({ changes: item.changes, feedback: "" });
   const specs = Object.assign({}, ...Object.values(fields[item.kind]));
-  return /* @__PURE__ */ React4.createElement("details", { className: "me-research me-review" }, /* @__PURE__ */ React4.createElement("summary", null, /* @__PURE__ */ React4.createElement("span", { className: "me-tag" }, labels[item.kind]), " ", item.subject, /* @__PURE__ */ React4.createElement("small", null, "#", item.id, " \xB7 ", Object.keys(item.changes).length, " fields")), /* @__PURE__ */ React4.createElement("section", null, /* @__PURE__ */ React4.createElement("p", null, item.agent, " \xB7 ", new Date(item.created_at).toLocaleString()), /* @__PURE__ */ React4.createElement("div", { className: "me-notice" }, /* @__PURE__ */ React4.createElement("b", null, "Reason and evidence"), /* @__PURE__ */ React4.createElement("pre", null, item.reason)), item.kind === "prospects" && item.original.email && "email" in item.changes && /* @__PURE__ */ React4.createElement("p", null, "Changing the email address clears the previous opt-in."), Object.entries(item.changes).map(([key, proposed]) => {
+  const validity = pending && item.kind === "insights" && (!item.original.lifespan || VALIDITY.some((key) => key in item.changes));
+  return /* @__PURE__ */ React4.createElement("details", { className: "me-research me-review" }, /* @__PURE__ */ React4.createElement("summary", null, /* @__PURE__ */ React4.createElement("span", { className: "me-tag" }, labels[item.kind]), " ", item.subject, /* @__PURE__ */ React4.createElement("small", null, "#", item.id, " \xB7 ", Object.keys(item.changes).length, " fields")), /* @__PURE__ */ React4.createElement("section", null, /* @__PURE__ */ React4.createElement("p", null, item.agent, " \xB7 ", new Date(item.created_at).toLocaleString()), /* @__PURE__ */ React4.createElement("div", { className: "me-notice" }, /* @__PURE__ */ React4.createElement("b", null, "Reason and evidence"), /* @__PURE__ */ React4.createElement("pre", null, item.reason)), item.kind === "prospects" && item.original.email && "email" in item.changes && /* @__PURE__ */ React4.createElement("p", null, "Changing the email address clears the previous opt-in."), validity && /* @__PURE__ */ React4.createElement("div", { className: "me-change" }, item.original.lifespan && /* @__PURE__ */ React4.createElement("div", { className: "me-before" }, /* @__PURE__ */ React4.createElement("small", null, "Previous"), /* @__PURE__ */ React4.createElement("pre", null, validityText(item.original))), /* @__PURE__ */ React4.createElement(
+    Validity,
+    {
+      name: "lifespan-" + item.id,
+      values: {
+        ...item.original,
+        ...form.data.changes
+      },
+      errors: form.errors,
+      onChange: (next) => form.setData("changes", {
+        ...form.data.changes,
+        ...next
+      })
+    }
+  )), Object.entries(item.changes).map(([key, proposed]) => {
+    if (validity && VALIDITY.includes(key)) return null;
     if (key === "links" || key === "additional_fields") {
       const saved = (rows) => key === "links" ? /* @__PURE__ */ React4.createElement(SavedLinks, { links: rows }) : /* @__PURE__ */ React4.createElement(SavedFields, { rows });
       const props2 = {
@@ -622,6 +765,7 @@ function Proposal({ item, fields }) {
       InsightSelect,
       {
         options: insightOptions,
+        empty: key === "supersedes_id" ? "Nothing, this is a new finding" : void 0,
         ...props
       }
     ) : choices ? /* @__PURE__ */ React4.createElement("select", { ...props }, Array.isArray(type) && /* @__PURE__ */ React4.createElement("option", { value: "" }, "Select\u2026"), choices.map((v) => /* @__PURE__ */ React4.createElement("option", { key: v }, v))) : /* @__PURE__ */ React4.createElement(
@@ -1057,6 +1201,7 @@ function Overview({
   stages,
   campaignCount,
   pendingReviews,
+  dueInsights,
   actions,
   segments
 }) {
@@ -1112,7 +1257,7 @@ function Overview({
     },
     /* @__PURE__ */ React5.createElement(Link3, { className: "me-outline", href: url2("discover") }, /* @__PURE__ */ React5.createElement(Icon, { name: "search", size: 16 }), "Discover"),
     /* @__PURE__ */ React5.createElement(Go, { primary: true, to: "prospects?new=1" }, /* @__PURE__ */ React5.createElement(Icon, { name: "plus" }), "Add prospect")
-  ), pendingReviews > 0 && /* @__PURE__ */ React5.createElement("div", { className: "me-notice me-heading" }, /* @__PURE__ */ React5.createElement("b", null, pendingReviews, " agent", " ", pendingReviews === 1 ? "proposal" : "proposals", " ready for review"), /* @__PURE__ */ React5.createElement(Go, { primary: true, to: "reviews" }, "Review changes ", /* @__PURE__ */ React5.createElement(Icon, { name: "arrow" }))), next && /* @__PURE__ */ React5.createElement("section", { className: "me-banner" }, /* @__PURE__ */ React5.createElement("div", null, /* @__PURE__ */ React5.createElement("small", null, "GETTING STARTED"), /* @__PURE__ */ React5.createElement("h2", null, next[1]), /* @__PURE__ */ React5.createElement("p", null, next[2]), /* @__PURE__ */ React5.createElement(Go, { primary: true, to: next[3] }, next[4], " ", /* @__PURE__ */ React5.createElement(Icon, { name: "arrow", size: 16 }))), /* @__PURE__ */ React5.createElement(Cover, null)), /* @__PURE__ */ React5.createElement("div", { className: "me-metrics" }, metrics.map(([icon, label, n, path]) => /* @__PURE__ */ React5.createElement(Link3, { key: icon, href: url2(path) }, /* @__PURE__ */ React5.createElement("div", null, /* @__PURE__ */ React5.createElement("span", null, label), /* @__PURE__ */ React5.createElement("strong", null, n)), /* @__PURE__ */ React5.createElement("span", { className: "me-symbol tone-" + icon }, /* @__PURE__ */ React5.createElement(Icon, { name: icon, size: 20 }))))), /* @__PURE__ */ React5.createElement("div", { className: "me-grid" }, /* @__PURE__ */ React5.createElement("section", null, /* @__PURE__ */ React5.createElement("div", { className: "me-heading" }, /* @__PURE__ */ React5.createElement("h2", null, "Prospect pipeline"), /* @__PURE__ */ React5.createElement(Go, { to: "prospects" }, "View all ", /* @__PURE__ */ React5.createElement(Icon, { name: "arrow", size: 15 }))), stages.filter((s) => s !== "Archived").map((stage) => /* @__PURE__ */ React5.createElement(
+  ), pendingReviews > 0 && /* @__PURE__ */ React5.createElement("div", { className: "me-notice me-heading" }, /* @__PURE__ */ React5.createElement("b", null, pendingReviews, " agent", " ", pendingReviews === 1 ? "proposal" : "proposals", " ready for review"), /* @__PURE__ */ React5.createElement(Go, { primary: true, to: "reviews" }, "Review changes ", /* @__PURE__ */ React5.createElement(Icon, { name: "arrow" }))), dueInsights > 0 && /* @__PURE__ */ React5.createElement("div", { className: "me-notice me-heading" }, /* @__PURE__ */ React5.createElement("b", null, dueInsights, " ", dueInsights === 1 ? "insight is" : "insights are", " due for a check"), /* @__PURE__ */ React5.createElement(Go, { to: "insights?show=due" }, "Check now \u2192")), next && /* @__PURE__ */ React5.createElement("section", { className: "me-banner" }, /* @__PURE__ */ React5.createElement("div", null, /* @__PURE__ */ React5.createElement("small", null, "GETTING STARTED"), /* @__PURE__ */ React5.createElement("h2", null, next[1]), /* @__PURE__ */ React5.createElement("p", null, next[2]), /* @__PURE__ */ React5.createElement(Go, { primary: true, to: next[3] }, next[4], " ", /* @__PURE__ */ React5.createElement(Icon, { name: "arrow", size: 16 }))), /* @__PURE__ */ React5.createElement(Cover, null)), /* @__PURE__ */ React5.createElement("div", { className: "me-metrics" }, metrics.map(([icon, label, n, path]) => /* @__PURE__ */ React5.createElement(Link3, { key: icon, href: url2(path) }, /* @__PURE__ */ React5.createElement("div", null, /* @__PURE__ */ React5.createElement("span", null, label), /* @__PURE__ */ React5.createElement("strong", null, n)), /* @__PURE__ */ React5.createElement("span", { className: "me-symbol tone-" + icon }, /* @__PURE__ */ React5.createElement(Icon, { name: icon, size: 20 }))))), /* @__PURE__ */ React5.createElement("div", { className: "me-grid" }, /* @__PURE__ */ React5.createElement("section", null, /* @__PURE__ */ React5.createElement("div", { className: "me-heading" }, /* @__PURE__ */ React5.createElement("h2", null, "Prospect pipeline"), /* @__PURE__ */ React5.createElement(Go, { to: "prospects" }, "View all ", /* @__PURE__ */ React5.createElement(Icon, { name: "arrow", size: 15 }))), stages.filter((s) => s !== "Archived").map((stage) => /* @__PURE__ */ React5.createElement(
     Link3,
     {
       key: stage,

@@ -1,5 +1,10 @@
 import { AdditionalFields, SavedFields } from "./additional-fields.jsx";
-import { InsightSelect } from "./editorial.jsx";
+import {
+    InsightSelect,
+    VALIDITY,
+    Validity,
+    validityText,
+} from "./editorial.jsx";
 import { admin } from "./admin-runtime.js";
 import { ProfileLinks, SavedLinks } from "./profile-links.jsx";
 const {
@@ -184,6 +189,12 @@ function Proposal({ item, fields }) {
     const pending = item.status === "pending";
     const form = useForm({ changes: item.changes, feedback: "" });
     const specs = Object.assign({}, ...Object.values(fields[item.kind]));
+    // Also when the agent left it out: an insight can't be saved without it.
+    const validity =
+        pending &&
+        item.kind === "insights" &&
+        (!item.original.lifespan ||
+            VALIDITY.some((key) => key in item.changes));
     return (
         <details className="me-research me-review">
             <summary>
@@ -209,7 +220,32 @@ function Proposal({ item, fields }) {
                             opt-in.
                         </p>
                     )}
+                {validity && (
+                    <div className="me-change">
+                        {item.original.lifespan && (
+                            <div className="me-before">
+                                <small>Previous</small>
+                                <pre>{validityText(item.original)}</pre>
+                            </div>
+                        )}
+                        <Validity
+                            name={"lifespan-" + item.id}
+                            values={{
+                                ...item.original,
+                                ...form.data.changes,
+                            }}
+                            errors={form.errors}
+                            onChange={(next) =>
+                                form.setData("changes", {
+                                    ...form.data.changes,
+                                    ...next,
+                                })
+                            }
+                        />
+                    </div>
+                )}
                 {Object.entries(item.changes).map(([key, proposed]) => {
+                    if (validity && VALIDITY.includes(key)) return null;
                     if (key === "links" || key === "additional_fields") {
                         const saved = (rows) =>
                             key === "links" ? (
@@ -297,6 +333,11 @@ function Proposal({ item, fields }) {
                                 type === "insight" ? (
                                     <InsightSelect
                                         options={insightOptions}
+                                        empty={
+                                            key === "supersedes_id"
+                                                ? "Nothing, this is a new finding"
+                                                : undefined
+                                        }
                                         {...props}
                                     />
                                 ) : choices ? (

@@ -1142,3 +1142,74 @@
 .me-change > b + small {
     margin-left: 8px;
 }
+
+/* How long an insight holds */
+.me-validity {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+.me-validity legend {
+    padding: 0;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-weight: 500;
+}
+.me-lifespans {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+.me .me-lifespans label {
+    display: flex;
+    gap: 10px;
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--input, #d4d4d8);
+    border-radius: var(--round-control);
+    background: var(--card);
+    cursor: pointer;
+}
+.me .me-lifespans label:has(:checked) {
+    border-color: var(--foreground);
+    box-shadow: inset 0 0 0 1px var(--foreground);
+}
+.me .me-lifespans label:has(:focus-visible) {
+    outline: 4px solid var(--ring-glow, rgb(115 115 115 / 0.16));
+}
+.me .me-lifespans input[type="radio"] {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    min-height: 0;
+    margin: 2px 0 0;
+    padding: 0;
+    box-shadow: none;
+    accent-color: var(--foreground);
+}
+.me-lifespans span,
+.me-lifespans small {
+    display: block;
+}
+.me-validity > .me-grid,
+.me-validity > label,
+.me-validity > small {
+    margin-top: 14px;
+}
+.me-validity > small {
+    display: block;
+}
+.me-tag-warn {
+    color: #92400e;
+    background: #fef3c7;
+}
+.dark .me-tag-warn {
+    color: #fcd34d;
+    background: rgb(245 158 11 / 0.16);
+}
+@container (max-width: 640px) {
+    .me-lifespans {
+        grid-template-columns: 1fr;
+    }
+}

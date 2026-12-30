@@ -48,4 +48,6 @@ Open **Marketing → Insights** to capture a finding, explain why it matters and
 
 In **Marketing → Content Ideas**, use **New content idea** for a standalone brief or select an existing insight. Capture the angle, audience, objective, channel, format, outline, call to action and target date. Search the library or filter by status and source insight. Use **View & edit** to update records or archive old work. Dates are for planning only.
 
+Each insight says how long it holds: **Evergreen**, **Periodical** (with the period its data covers) or **Situational** (with the condition it depends on). When the check date passes, it is marked **Due for a check**. Agents still see it, marked as unconfirmed. Choose **Still true**, edit it, or add a newer insight that replaces it. Replaced and archived insights stay under **History** and agents no longer use them, except to compare periods.
+
 Agent submissions go to Reviews. Check source access and evidence before approving. An approved insight can support multiple ideas. An approved idea remains a brief. Publishing and campaign delivery are separate decisions. See [the agent guide](MCP.md#from-evidence-to-content) for examples and tool usage.

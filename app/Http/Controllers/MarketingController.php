@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\Business;
 use App\Models\Campaign;
 use App\Models\Delivery;
+use App\Models\Insight;
 use App\Models\MarketingReview;
 use App\Services\AdditionalFields;
 use App\Services\CompanyDiscovery;
@@ -30,23 +31,29 @@ class MarketingController extends Controller
                 'search' => 'nullable|string|max:150',
                 'status' => ['nullable', Rule::in(Editorial::STATUSES[$kind])],
                 'insight_id' => 'nullable|integer|exists:insights,id',
+                'show' => 'nullable|in:due,history,all',
                 'edit' => 'nullable|integer|min:1',
             ]);
+            $records = Editorial::query($kind, $filters + ['show' => 'in_use'])->latest('updated_at')->orderByDesc('id');
+            $records = $kind === 'insights' ? $records->with('successor')->paginate(15)->through(fn (Insight $insight) => $insight->append('freshness')) : $records->paginate(15);
             $props += [
                 'kind' => $kind,
                 'requiredFields' => Editorial::REQUIRED[$kind],
                 'statuses' => Editorial::STATUSES[$kind],
                 'filters' => $filters,
-                'records' => Editorial::query($kind, $filters)->latest('updated_at')->orderByDesc('id')->paginate(15)->withQueryString(),
+                'records' => $records->withQueryString(),
                 'edit' => isset($filters['edit']) ? Editorial::query($kind)->findOrFail($filters['edit']) : null,
             ];
         }
-        if (in_array($page, ['content-ideas', 'reviews'], true)) {
+        if (in_array($page, ['content-ideas', 'reviews', 'insights'], true)) {
             if ($page === 'content-ideas' && $request->boolean('create') && isset($filters['insight_id'])) {
                 $source = Editorial::query('insights')->findOrFail($filters['insight_id']);
                 $props['edit'] = ['insight_id' => $source->id, 'segment' => $source->segment, 'topic' => $source->topic, 'status' => 'Backlog'];
             }
-            $props['insightOptions'] = Editorial::query('insights')->orderBy('title')->get(['id', 'title']);
+            $props['insightOptions'] = Editorial::insightOptions();
+        }
+        if (in_array($page, ['overview', 'insights'], true)) {
+            $props['dueInsights'] = Insight::due()->count();
         }
         $prospects = Account::where('kind', 'prospects');
         if (in_array($page, ['overview', 'reviews'])) {
@@ -89,7 +96,7 @@ class MarketingController extends Controller
         }
         if ($page === 'discover') {
             $props += ['providers' => CompanyDiscovery::PROVIDERS, 'available' => array_keys(app(CompanyDiscovery::class)->available()), 'results' => session('results'), 'research' => session('research'),
-                'requiredFields' => Editorial::REQUIRED, 'statuses' => Editorial::STATUSES, 'insightOptions' => Editorial::query('insights')->orderBy('title')->get(['id', 'title'])];
+                'requiredFields' => Editorial::REQUIRED, 'statuses' => Editorial::STATUSES, 'insightOptions' => Editorial::insightOptions()];
         }
 
         return Inertia::render('Marketing/Workspace', $props);
@@ -107,6 +114,13 @@ class MarketingController extends Controller
         $record->fill($data)->save();
 
         return redirect()->route('sunrice.admin.marketing', ['page' => $page])->with('success', 'Saved.');
+    }
+
+    public function confirmInsight(Insight $insight)
+    {
+        $insight->confirm();
+
+        return back()->with('success', 'Confirmed. Next check on '.$insight->review_at.'.');
     }
 
     public function business(Request $request)

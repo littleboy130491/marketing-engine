@@ -116,7 +116,15 @@ class MarketingReview extends Model
                 }
             }
         }
-        Validator::make($patch + self::snapshot($kind, $record), $rules)->validate();
+        Validator::make($patch + self::snapshot($kind, $record), $rules, [
+            'lifespan.required' => 'Choose the type of knowledge first: Evergreen, Periodical or Situational.',
+            'period_from.required_if' => 'Periodical insights need the period their data covers.',
+            'period_to.required_if' => 'Periodical insights need the period their data covers.',
+            'holds_while.required_if' => 'Situational insights need the condition they depend on.',
+        ])->validate();
+        if ($kind === 'insights') {
+            Insight::checkReplacement($record?->id, $patch['supersedes_id'] ?? null);
+        }
 
         return $patch;
     }
@@ -187,7 +195,8 @@ class MarketingReview extends Model
                     throw ValidationException::withMessages(['review' => 'The record changed. Return this proposal for revision to avoid overwriting newer work.']);
                 }
                 $edits = $input['changes'] ?? [];
-                if (array_diff_key($edits, $review->getAttribute('changes'))) {
+                $editable = $review->getAttribute('changes') + ($review->kind === 'insights' ? array_fill_keys(Insight::VALIDITY, null) : []);
+                if (array_diff_key($edits, $editable)) {
                     throw ValidationException::withMessages(['changes' => 'Only proposed fields can be adjusted here.']);
                 }
                 $values = self::validateChanges($review->kind, $target, $edits + $review->getAttribute('changes'));

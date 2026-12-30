@@ -5,13 +5,14 @@ namespace App\Services;
 use App\Models\ContentIdea;
 use App\Models\Insight;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 class Editorial
 {
     public const KINDS = ['insights', 'content_ideas'];
 
     public const REQUIRED = [
-        'insights' => ['title', 'finding', 'relevance'],
+        'insights' => ['title', 'finding', 'relevance', 'lifespan'],
         'content_ideas' => ['title', 'angle'],
     ];
 
@@ -28,6 +29,14 @@ class Editorial
                 'relevance' => ['Why it matters', 'Connect the finding to a business goal, opportunity or risk.', 'area'],
                 'topic' => ['Topic', 'Customer friction, pricing, search demand…'],
                 'segment' => ['Affected audience', 'Use the business segment when relevant'],
+            ],
+            'How long it holds' => [
+                'lifespan' => ['Type of knowledge', 'Evergreen holds across periods. Periodical describes one period and is replaced by newer data. Situational holds only while a condition lasts.', ['Evergreen', 'Periodical', 'Situational']],
+                'period_from' => ['Data from', 'First day the data covers. Required for Periodical.', 'date'],
+                'period_to' => ['Data until', 'Last day the data covers. Required for Periodical.', 'date'],
+                'holds_while' => ['True as long as', 'The condition, such as: Meta ads are paused. Required for Situational.'],
+                'review_at' => ['Check again on', 'Leave out for the default: Evergreen 12 months after observation, Periodical 3 months after the period ends, Situational 1 month after observation.', 'date'],
+                'supersedes_id' => ['Replaces insight', 'Saved ID of the older insight this one replaces. The old one is kept as history and no longer used. Never use a review ID.', 'insight'],
             ],
             'Evidence & response' => [
                 'evidence' => ['Evidence and limitations', 'Cite dated observations and note missing data or conflicting sources.', 'area'],
@@ -60,11 +69,23 @@ class Editorial
     public static function rules(string $kind): array
     {
         $rules = Strategy::rules($kind);
+        if ($kind === 'insights') {
+            $rules['period_from'] .= '|required_if:lifespan,Periodical|required_with:period_to';
+            $rules['period_to'] .= '|required_if:lifespan,Periodical|after_or_equal:period_from';
+            $rules['holds_while'] .= '|required_if:lifespan,Situational';
+        }
         foreach (self::REQUIRED[$kind] as $key) {
             $rules[$key] = str_replace('nullable', 'required', $rules[$key]);
         }
 
         return $rules + ProfileLinks::rules(true) + AdditionalFields::rules();
+    }
+
+    /** For choosing or naming a linked insight. */
+    public static function insightOptions(): Collection
+    {
+        return Insight::with('successor')->orderBy('title')->get(['id', 'title', 'status', 'review_at'])
+            ->map(fn (Insight $insight) => ['id' => $insight->id, 'title' => $insight->title, 'freshness' => $insight->freshness]);
     }
 
     public static function query(string $kind, array $filters = []): Builder
@@ -85,6 +106,15 @@ class Editorial
             if (filled($filters[$key] ?? null)) {
                 $query->where($key, $filters[$key]);
             }
+        }
+        if ($kind === 'insights') {
+            match ($filters['show'] ?? null) {
+                // Asking for the archived ones is asking for history.
+                'in_use' => ($filters['status'] ?? null) === 'Archived' ? null : $query->inUse(),
+                'due' => $query->due(),
+                'history' => $query->whereNotIn('id', Insight::inUse()->select('id')),
+                default => null,
+            };
         }
         if ($kind === 'content_ideas' && isset($filters['insight_id'])) {
             $query->where('insight_id', $filters['insight_id']);
